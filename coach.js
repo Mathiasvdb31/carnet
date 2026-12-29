@@ -14,7 +14,7 @@ function finInvitation(){invitation=null;history.replaceState(null,'',location.p
 async function accueillir(){const f=$('if'),t=$('inv-t'),z=$('inv-info'),deja=$('inv-deja');show('inv');f.hidden=deja.hidden=true;z.replaceChildren();t.textContent='Vérification du lien…';
  const i=await fonction('inscription',{jeton:invitation}),entrerB=bouton('alt',user?'Ouvrir mon carnet':'Se connecter',()=>{finInvitation();show(user?'sem':'login')});
  if(i.erreur){t.textContent=i.erreur;z.append(entrerB);return}
- const partage=`${i.coach} verra tes sorties, tes notes, ton plan et ton profil, et pourra modifier ton plan. Carnet ne lui montre pas tes conversations avec le chat. Tu peux arrêter le partage quand tu veux.`;
+ const partage=`${i.coach} verra tes sorties, tes notes, tes disponibilités et ton profil, et fera ton plan. Quand tu parles au chat de tes séances, de ta forme ou d'une douleur, l'IA lui envoie un résumé : tu le vois et tu peux le retirer. Carnet ne lui montre pas le reste de tes conversations. Pour préparer tes séances, ton coach peut utiliser l'IA de Carnet (Groq), qui lit alors ces données. Tu peux arrêter le partage quand tu veux.`;
  if(user&&!i.nouveau_mdp){const{data}=await sb.from('sportifs').select('est_coach').maybeSingle();
   if(data?.est_coach){t.textContent='Ce lien est pour ton athlète. Envoie-le sans l\'utiliser.';z.append(entrerB);return}
   // Le lien commun sert aussi à revenir : pas de question à qui partage déjà avec ce coach.
@@ -30,15 +30,17 @@ $('if').onsubmit=async e=>{e.preventDefault();const b=$('if-go'),mdp=$('i-pw').v
 
 // ---- Liste des athlètes ----
 const complet=a=>[a.prenom,a.nom].filter(Boolean).join(' ');
-function viderCoach(){$('nav-ath').hidden=true;$('ath-l').replaceChildren();$('ath-lien').replaceChildren();['pro-infos','pro-nolio','pro-compte','accueil'].forEach(i=>{$(i).replaceChildren();$(i).cle=null})}
+function viderCoach(){$('nav-ath').hidden=true;$('ath-l').replaceChildren();$('ath-lien').replaceChildren();$('nav-neuf').hidden=true;['pro-infos','pro-nolio','pro-compte','accueil','retours'].forEach(i=>{$(i).replaceChildren();$(i).cle=null})}
 async function chargerAthletes(){const z=$('ath-l');if(!z.childNodes.length)z.append(el('p','mut','Chargement…'));const{data,error}=await sb.rpc('mes_athletes');
  if(error){z.replaceChildren(el('p','mut','Liste indisponible. Vérifie ta connexion.'));return}
  if(!data.length){z.replaceChildren(el('div','card mut','Personne pour le moment. Touche « Inviter un athlète » et envoie le lien : dès que la personne crée son compte, elle apparaît ici.'));return}
  const court=d=>midi(d).toLocaleDateString('fr-BE',{weekday:'short',day:'numeric',month:'short'});
  z.replaceChildren(...data.map(a=>{const c=bouton('card athlete','',()=>ouvrirAthlete(a)),x=el('div'),l=(t,v)=>{const p=el('div','mut',t);p.append(el('b','',v));x.append(p)};c.replaceChildren(el('i','rondnom',(a.prenom||'?')[0].toUpperCase()+(a.nom||'').slice(0,1).toUpperCase()),x);x.append(el('b','',complet(a)));
-  l('Cette semaine : ',a.semaine_n?`${dur(a.semaine_s)} en ${a.semaine_n} sortie${a.semaine_n>1?'s':''}${a.semaine_tss?' · charge '+a.semaine_tss:''}`:'rien encore');if(a.derniere)l('Dernière sortie : ',court(a.derniere));l('À venir : ',a.prochaine?`${court(a.prochaine_d)} · ${a.prochaine}`:'rien de prévu');return c}))}
-function ouvrirAthlete(a){vu={id:a.user_id,prenom:a.prenom,nom:a.nom};D=VIDE();semaines=8;ouvertes.clear();$('futur').replaceChildren(el('p','mut','Chargement…'));$('passe').replaceChildren();draw();show('sem');refresh()}
-function fermerAthlete(){vu=null;D=VIDE();semaines=8;ouvertes.clear();try{const c=JSON.parse(localStorage.getItem(CACHE));if(c?.qui===user.id)D={...VIDE(),...c.D}}catch{}draw();refresh()}
+  l('Cette semaine : ',a.semaine_n?`${dur(a.semaine_s)} en ${a.semaine_n} sortie${a.semaine_n>1?'s':''}${a.semaine_tss?' · charge '+a.semaine_tss:''}`:'rien encore');if(a.derniere)l('Dernière sortie : ',court(a.derniere));l('À venir : ',a.prochaine?`${court(a.prochaine_d)} · ${a.prochaine}`:'rien de prévu');l('Disponibilités : ',a.dispo_jusqu?'jusqu\'au '+court(a.dispo_jusqu):'pas encore données');if(a.retours_neufs)c.append(el('i','neuf',a.retours_neufs+(a.retours_neufs>1?' retours':' retour')));return c}))}
+// Point sur « Athlètes » quand un retour n'a pas encore été lu.
+async function pastille(){const b=$('nav-neuf');if(vu)return;if(!D.fiche?.est_coach){b.hidden=true;return}const{data}=await sb.rpc('mes_athletes').select('retours_neufs');if(data)b.hidden=!data.some(a=>a.retours_neufs)}
+function ouvrirAthlete(a){neufs.clear();choisis.clear();vu={id:a.user_id,prenom:a.prenom,nom:a.nom};D=VIDE();semaines=8;ouvertes.clear();$('futur').replaceChildren(el('p','mut','Chargement…'));$('passe').replaceChildren();draw();show(dernierCal='sem');refresh()}
+function fermerAthlete(){vu=null;if(pour)chatVide();D=VIDE();semaines=8;ouvertes.clear();try{const c=JSON.parse(localStorage.getItem(CACHE));if(c?.qui===user.id)D={...VIDE(),...c.D}}catch{}draw();refresh()}
 $('ath-retour').onclick=()=>{fermerAthlete();show('ath');chargerAthletes()};
 
 async function creerLien(z,pour,nouveau){z.replaceChildren(el('p','mut',pour||nouveau?'Création du lien…':'Un instant…'));const{data,error}=await sb.rpc('inviter',pour?{p_pour:pour.id}:{p_nouveau:!!nouveau});if(error){z.replaceChildren(el('p','mut','Le lien n\'a pas été créé. Réessaie.'));return}
@@ -50,9 +52,9 @@ $('inviter').onclick=()=>creerLien($('ath-lien'));
 
 // ---- Ce qui change selon la personne ----
 function dessinerCoach(){const f=D.fiche;$('accueil').hidden=!!vu;$('barre-moi').hidden=!!vu;$('barre-ath').hidden=!vu;$('ath-n').textContent=vu?complet(vu):'';if(!vu)$('nav-ath').hidden=!f?.est_coach;
- const[,a,o]=$('puces').children;a.hidden=!!vu;o.textContent=vu?'Profil':'Objectifs';$('prevoir').hidden=!f;$('prevoir').lastChild.textContent=vu?'Prévoir une séance pour '+vu.prenom:'Prévoir une séance';
+ const[,q,a,o]=$('puces').children;q.hidden=!f||!(vu||f.coach_id);a.hidden=!!vu;o.textContent=vu?'Profil':'Objectifs';$('prevoir').hidden=!f||suivi();$('prep').hidden=!f||!vu;$('prep').lastChild.textContent='Préparer ses séances avec l\'IA';$('prevoir').lastChild.textContent=vu?'Prévoir une séance pour '+vu.prenom:'Prévoir une séance';
  $('add-fit').hidden=!!D.sync;$('add-t').textContent=D.sync?'Tes sorties Garmin arrivent seules. Ajoute ici ce qui n\'est pas sur Garmin.':'Ajoute ta sortie avec son fichier, ou à la main plus bas.';
- if(!f)return;const obj=$('s-obj');
+ dessinerDispos();dessinerRetours();if(!f)return;const obj=$('s-obj');
  if(vu){obj.replaceChildren();formInfos(obj,true);return}
  if(!f.contenu?.objectifs){obj.append(el('h1','','Objectifs'),el('div','card texte',f.infos?.objectif||'Pas encore d\'objectif. Dis-le au chat ou écris-le dans ton profil.'),bouton('alt','Modifier mon profil',()=>show('pro')))}
  else if(f.infos?.objectif)obj.append(carte('En plus',el('div','texte',f.infos.objectif)));
@@ -61,16 +63,17 @@ function dessinerCoach(){const f=D.fiche;$('accueil').hidden=!!vu;$('barre-moi')
 const change=(z,...k)=>{const c=JSON.stringify(k);if(z.cle===c&&z.childNodes.length)return false;z.cle=c;z.replaceChildren();return true};
 
 function formInfos(z,athlete){const f=D.fiche,i=f.infos||{},qui=vu?.id||user.id;if(!athlete&&!change(z,f.infos,f.ftp,f.memoire))return;
- if(athlete&&formInfos.garde?.qui===qui&&formInfos.garde.k===JSON.stringify([i,f.ftp])){z.append(...formInfos.garde.n);return}
+ if(athlete&&formInfos.garde?.qui===qui&&formInfos.garde.k===JSON.stringify([i,f.ftp,D.suivi])){z.append(...formInfos.garde.n);return}
  const c=el('form','card'),m=el('div','mut'),champ=(t,v,o={})=>{const l=el('label','',t),x=el(o.long?'textarea':'input');if(o.long)x.rows=2;x.maxLength=o.max||1000;x.value=v??'';if(o.num)x.inputMode='numeric';if(o.ex)x.placeholder=o.ex;l.append(x);c.append(l);return x};m.setAttribute('role','status');
  c.append(el('h2','',athlete?'Son profil':'À propos de moi'));
  const F=champ('FTP vélo (W)',f.ftp,{num:1,max:3}),O=champ('Objectif',i.objectif,{long:1,ex:'Marathon en avril, finir un gran fondo…'}),H=champ('Temps disponible par semaine',i.heures,{max:60,ex:'6 h, surtout le week-end'}),E=champ('Expérience et niveau',i.experience,{long:1}),B=champ('Contraintes, blessures',i.contraintes,{long:1}),b=el('button','go','Enregistrer');c.append(b,m);
  c.onsubmit=async e=>{e.preventDefault();const w=F.value.trim()?Math.round(Number(F.value.replace(',','.'))):null;if(w!==null&&!(w>=50&&w<=700)){m.textContent='La FTP doit être entre 50 et 700 W. Laisse vide si tu ne la connais pas.';return}
   b.disabled=true;const{error}=await sb.rpc('enregistrer_profil',{p_user:qui,p_ftp:w,p_infos:{objectif:O.value,heures:H.value,experience:E.value,contraintes:B.value}});b.disabled=false;m.textContent=error?'Pas enregistré. Réessaie.':'Enregistré.';if(!error){if(!athlete)z.cle=JSON.stringify([null]);await refresh()}};
  const n=[c];
- if(athlete){const x=el('div'),r=bouton('alt','Retirer de mes athlètes');confirmer(r,'Confirmer : retirer de mes athlètes',async()=>{const{error}=await sb.rpc('retirer_athlete',{p:qui});if(error){r.textContent='Échec, réessaie';return}fermerAthlete();show('ath');chargerAthletes()});
-  const q=vu;n.push(carte('Son compte',el('div','mut','Mot de passe oublié ? Envoie un lien pour en choisir un nouveau.'),bouton('alt','Lien de nouveau mot de passe',()=>creerLien(x,q)),x,r));formInfos.garde={qui,k:JSON.stringify([i,f.ftp]),n}}
- else if(f.memoire?.length)n.push(carte('Ce que le chat a retenu',...f.memoire.map(t=>{const l=el('div','retenu'),x=el('button');x.type='button';x.setAttribute('aria-label','Oublier : '+t);x.append(icone('fermer'));x.onclick=async()=>{x.disabled=true;const{error}=await sb.rpc('oublier',{p_fait:t});if(error)x.disabled=false;else refresh()};l.append(el('span','',t),x);return l})));
+ const retenus=(titre,l,oublier,...x)=>l?.length&&n.push(carte(titre,...x,...l.map(t=>{const d=el('div','retenu'),b=el('button');b.type='button';b.setAttribute('aria-label','Oublier : '+t);b.append(icone('fermer'));b.onclick=async()=>{b.disabled=true;const{error}=await oublier(t);if(error)b.disabled=false;else refresh()};d.append(el('span','',t),b);return d})));
+ if(athlete){retenus('Ce que l\'IA a retenu',D.suivi?.memoire,t=>sb.rpc('oublier_athlete',{p:qui,p_fait:t}),el('div','mut','Ce que tu lui as dit sur '+vu.prenom+'. Toi seul le vois.'));const x=el('div'),r=bouton('alt','Retirer de mes athlètes');confirmer(r,'Confirmer : retirer de mes athlètes',async()=>{const{error}=await sb.rpc('retirer_athlete',{p:qui});if(error){r.textContent='Échec, réessaie';return}fermerAthlete();show('ath');chargerAthletes()});
+  const q=vu;n.push(carte('Son compte',el('div','mut','Mot de passe oublié ? Envoie un lien pour en choisir un nouveau.'),bouton('alt','Lien de nouveau mot de passe',()=>creerLien(x,q)),x,r));formInfos.garde={qui,k:JSON.stringify([i,f.ftp,D.suivi]),n}}
+ else retenus('Ce que le chat a retenu',f.memoire,t=>sb.rpc('oublier',{p_fait:t}));
  z.append(...n)}
 
 const ilya=t=>{const m=Math.round((Date.now()-new Date(t))/6e4);return m<1?'à l\'instant':m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:`il y a ${Math.round(m/1440)} j`};
@@ -87,9 +90,10 @@ function carteNolio(){const z=$('pro-nolio'),n=D.nolio,vieux=n?D.prevues.filter(
 let invite=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();invite=e});
 function modeEmploi(){const android=/android/i.test(navigator.userAgent),d=el('div','mut',android?'Dans Chrome : menu ⋮ en haut, puis « Ajouter à l\'écran d\'accueil ».':'Dans Safari : bouton Partager, puis « Sur l\'écran d\'accueil ». Ouvre ensuite l\'icône Carnet et reconnecte-toi une fois.');
  return android&&invite?[bouton('noir','Installer Carnet',()=>{invite.prompt();invite=null})]:[d]}
-function carteCompte(){const z=$('pro-compte'),f=D.fiche;if(!change(z,D.coach,f.est_coach,surTelephone()))return;
+function carteCompte(){const z=$('pro-compte'),f=D.fiche;if(!change(z,D.coach,f.est_coach,surTelephone(),D.retours))return;
  if(!surTelephone())z.append(el('h2','','Sur ton téléphone'),carte(null,...modeEmploi()));
- if(f.coach_id&&D.coach){const b=bouton('alt','Arrêter le partage');confirmer(b,'Confirmer : arrêter le partage',async()=>{const{error}=await sb.rpc('quitter_coach');if(error){b.textContent='Échec, réessaie';return}refresh()});z.append(el('h2','','Mon coach'),carte(null,el('div','',`${D.coach} voit tes sorties, tes notes, ton plan et ton profil. Carnet ne lui montre pas tes conversations.`),b))}
+ if(f.coach_id&&D.coach){const b=bouton('alt','Arrêter le partage');confirmer(b,'Confirmer : arrêter le partage',async()=>{const{error}=await sb.rpc('quitter_coach');if(error){b.textContent='Échec, réessaie';return}refresh()});z.append(el('h2','','Mon coach'),carte(null,el('div','',`${D.coach} fait ton plan, voit tes sorties, tes notes, tes disponibilités et ton profil, et peut les donner à lire à l'IA de Carnet (Groq) pour préparer tes séances. Du chat, Carnet ne lui montre que les résumés ci-dessous.`),b));
+  z.append(carte('Résumés envoyés à mon coach',...(D.retours.length?D.retours.map(r=>{const d=el('div','retenu'),x=el('button');x.type='button';x.setAttribute('aria-label','Retirer le résumé du '+longue(r.d));x.append(icone('fermer'));x.onclick=async()=>{x.disabled=true;const{error}=await sb.from('retours').delete().eq('id',r.id);if(error)x.disabled=false;else refresh()};d.append(ligneRetour(r),x);return d}):[el('div','mut','Rien pour le moment. Raconte tes séances au chat.')])))}
  if(!f.est_coach){const b=bouton('alt danger','Supprimer mon compte');confirmer(b,'Confirmer : tout effacer définitivement',async()=>{const{error}=await sb.rpc('supprimer_mon_compte');if(error){b.textContent='Échec, réessaie';return}await sb.auth.signOut({scope:'local'})});z.append(b)}}
 
 // Premiers pas d'une nouvelle personne, jusqu'à ce que tout soit fait.
@@ -97,10 +101,33 @@ function demarrage(){const z=$('accueil'),f=D.fiche,vuI=localStorage.getItem('ca
  // Le plan vient encore du fichier de départ : proposer de relier le calendrier du coach, une seule fois.
  if(!f.coach_id){const montrer=f.contenu?.plan&&!D.nolio&&!localStorage.getItem('carnet.sansnolio');if(!change(z,'nolio',!!montrer)||!montrer)return;
   z.append(carte('Les séances de ton coach',el('div','mut','Relie ton calendrier Garmin une fois : les séances prévues par ton coach arriveront ensuite toutes seules.'),bouton('noir','Relier mon calendrier',()=>{show('pro');$('pro-nolio').scrollIntoView()}),bouton('alt','Pas maintenant',()=>{localStorage.setItem('carnet.sansnolio','1');demarrage()})));return}
- if(!change(z,f.prenom,!!vuI,connu(),D.sorties.length>0))return;const l=[];
+ const sansDispo=!D.dispos.some(x=>x.d>=auj());if(!change(z,f.prenom,!!vuI,connu(),D.sorties.length>0,sansDispo))return;const l=[];
  if(!vuI)l.push(el('h2','','Mets Carnet sur ton téléphone'),...modeEmploi(),bouton('alt','C\'est fait',()=>{localStorage.setItem('carnet.installe','1');demarrage()}));
- if(!connu())l.push(bouton('noir','Faire connaissance avec le chat',()=>{show('chat');envoyer('Apprends à me connaître')},'chat'));
+ if(sansDispo)l.push(el('h2','','Quand peux-tu t\'entraîner ?'),el('div','mut',(D.coach||'Ton coach')+' prépare tes séances d\'après tes disponibilités.'),bouton('noir','Donner mes disponibilités',()=>show(dernierCal='dispo'),'cal'));
+ if(!connu())l.push(bouton(sansDispo?'alt':'noir','Faire connaissance avec le chat',()=>{show('chat');envoyer('Apprends à me connaître')},'chat'));
  if(!D.sorties.length)l.push(bouton('alt','Ajouter ma première sortie',()=>show(dernierCal='add')));if(l.length)z.append(carte(null,el('div','bonjour','Bienvenue, '+f.prenom),...l))}
+
+// ---- Disponibilités : la personne les donne, son coach les voit ----
+const DUREES=[[0,'Pas dispo'],[30,'30 min'],[45,'45 min'],[60,'1 h'],[90,'1 h 30'],[120,'2 h'],[180,'3 h'],[240,'4 h'],[600,'Sans limite']],SEM_DISPO=5;
+const choisis=new Set();let dispoMsg='';
+function dessinerDispos(){const z=$('s-dispo'),f=D.fiche,l0=lundi(auj()),jours=Array.from({length:SEM_DISPO*7},(_,n)=>plusJ(l0,n)),lecture=!!vu;if(!f||!(vu||f.coach_id)){z.replaceChildren();if(page_==='dispo')show(dernierCal='sem');return}
+ const ou=document.activeElement?.dataset?.jour,g=el('div','mois'),c=el('div','card'),nom=d=>midi(d).toLocaleDateString('fr-BE',{weekday:'long'});
+ for(let n=0;n<7;n++){const J=jours.filter((d,i)=>i%7===n&&d>=auj()),t=nom(jours[n]).slice(0,3),b=el(lecture?'div':'button','tj',t);if(!lecture){b.type='button';b.dataset.jour='c'+n;b.setAttribute('aria-label','Tous les '+nom(jours[n])+'s');b.onclick=()=>{const tous=J.every(d=>choisis.has(d));J.forEach(d=>tous?choisis.delete(d):choisis.add(d));dessinerDispos()}}g.append(b)}
+ jours.forEach((d,i)=>{const m=dispo(d),passe=d<auj(),b=el('button','case'+(m===undefined?'':m?' oui':' non'));b.type='button';b.disabled=passe;b.dataset.jour=d;const mo=i===0||d.endsWith('-01');b.append(el('b',mo?'mo':'',mo?midi(d).toLocaleDateString('fr-BE',{day:'numeric',month:'short'}).replace('.',''):midi(d).getDate()),el('span','',passe||m===undefined?'':m?m>=600?'libre':hm(m):'non'));if(d===auj())b.classList.add('auj');
+  b.setAttribute('aria-label',longue(d)+' : '+(m===undefined?'rien indiqué':m?m>=600?'disponible sans limite':'disponible '+hm(m):'pas disponible'));if(!lecture)b.setAttribute('aria-pressed',choisis.has(d));b.onclick=()=>{if(lecture){editer(null,d);return}choisis.has(d)?choisis.delete(d):choisis.add(d);dessinerDispos()};g.append(b)});
+ if(lecture){c.append(g);z.replaceChildren(el('h1','','Ses disponibilités'),el('p','mut',D.dispos.some(x=>x.d>=auj())?'Touche un jour pour y prévoir une séance.':`${vu.prenom} n'a encore rien indiqué. Demande-lui d'ouvrir Calendrier, puis « Disponibilités ».`),c);return}
+ const n=choisis.size,p=el('div','durees'),bas=el('div','choix'),etat=el('div','mut',n?`${n} jour${n>1?'s':''} choisi${n>1?'s':''} : combien de temps ?`:dispoMsg);bas.hidden=!n&&!dispoMsg;p.hidden=!n;etat.setAttribute('role','status');
+ const garde=async(m)=>{const l=[...choisis];p.querySelectorAll('button').forEach(b=>b.disabled=true);etat.textContent='Enregistrement…';const{error}=m===null?await sb.from('dispos').delete().in('d',l):await sb.from('dispos').upsert(l.map(d=>({d,minutes:m})),{onConflict:'user_id,d'});
+  if(error){p.querySelectorAll('button').forEach(b=>b.disabled=false);etat.textContent='Pas enregistré. Vérifie ta connexion et réessaie.';return}D.dispos=[...D.dispos.filter(x=>!choisis.has(x.d)),...(m===null?[]:l.map(d=>({d,minutes:m})))].sort((a,b)=>a.d<b.d?-1:1);choisis.clear();dispoMsg='Enregistré ✓ Ton coach le voit.';garder();draw();clearTimeout(garde.t);garde.t=setTimeout(()=>{dispoMsg='';dessinerDispos()},4000)};
+ [...DUREES,[null,'Effacer']].forEach(([m,t])=>{const b=el('button','',t);b.type='button';b.onclick=()=>garde(m);p.append(b)});bas.append(etat,p);c.append(g);
+ z.replaceChildren(el('h1','','Mes disponibilités'),el('p','mut','Touche les jours, puis choisis la durée. Touche « lun » pour prendre tous les lundis.'),c,bas);if(ou)z.querySelector(`[data-jour="${ou}"]`)?.focus({preventScroll:true})}
+
+// ---- Retours résumés par l'IA ----
+const neufs=new Set(),maj1=t=>t[0].toUpperCase()+t.slice(1);
+function ligneRetour(r){const d=el('span','retour'),t=el('div','l1');t.append(el('b','',midi(r.d).toLocaleDateString('fr-BE',{weekday:'short',day:'numeric',month:'short'})),el('i',['trop dur','douleur','pas faite'].includes(r.ressenti)?'fort':'',maj1(r.ressenti)));d.append(t,el('div','',r.texte));return d}
+function dessinerRetours(){const z=$('retours');if(!vu){z.replaceChildren();z.cle=null;return}D.retours.forEach(r=>r.lu_le||neufs.add(r.id));if(D.retours.some(r=>!r.lu_le)){D.retours.forEach(r=>r.lu_le??=new Date().toISOString());sb.rpc('retours_lus',{p:vu.id}).then(()=>{})}
+ const recents=D.retours.filter(r=>neufs.has(r.id)||r.d>=plusJ(auj(),-14)),tout_=dessinerRetours.tout===vu.id,l=tout_?recents:recents.filter((r,i)=>neufs.has(r.id)||i<3);z.replaceChildren();if(!l.length)return;
+ const c=carte('Ses retours',...l.map(r=>{const x=ligneRetour(r);if(neufs.has(r.id))x.querySelector('.l1').append(el('i','neuf','Nouveau'));return x}));if(l.length<recents.length)c.append(bouton('alt',`Voir les ${recents.length} retours`,()=>{dessinerRetours.tout=vu.id;dessinerRetours()}));z.append(c)}
 
 // ---- Ajouter une sortie avec un fichier ----
 $('fit-b').onclick=()=>$('fit').click();
@@ -113,12 +140,15 @@ $('fit').onchange=async()=>{const l=[...$('fit').files],m=$('fit-m');$('fit').va
 let edite=null,lignes=[];
 const versBlocs=l=>l.flatMap(x=>Array.from({length:x.n},()=>[{min:x.min,z:x.z},...(x.rec?[{min:x.rec,z:x.zr||1}]:[])]).flat());
 function versLignes(b){const l=[],eg=(i,j)=>b[i]&&b[j]&&b[i].min===b[j].min&&b[i].z===b[j].z;for(let i=0;i<b.length;){let n=1;if(b[i+1]&&b[i+1].z<b[i].z)while(eg(i,i+2*n)&&eg(i+1,i+1+2*n))n++;if(n>1){l.push({n,min:b[i].min,z:b[i].z,rec:b[i+1].min,zr:b[i+1].z});i+=2*n}else{l.push({n:1,min:b[i].min,z:b[i].z,rec:0});i++}}return l}
-function editer(p,d){edite=p||null;$('pv-h').textContent=p?'Modifier la séance':vu?'Pour '+vu.prenom:'Prévoir une séance';$('pf').reset();$('pv-d').value=p?.d||d||auj();if(p){$('pv-sp').value=p.sport;$('pv-t').value=p.titre;$('pv-c').value=p.detail||''}lignes=p?.blocs?versLignes(p.blocs):[];$('pv-m').textContent='';dessinerLignes();show('prev')}
+function editer(p,d){edite=p||null;$('pv-h').textContent=p?'Modifier la séance':vu?'Pour '+vu.prenom:'Prévoir une séance';$('pf').reset();$('pv-d').value=p?.d||d||auj();if(p){$('pv-sp').value=p.sport;$('pv-t').value=p.titre;$('pv-c').value=p.detail||''}lignes=p?.blocs?versLignes(p.blocs):[];$('pv-m').textContent='';dessinerLignes();dispoDuJour();show('prev')}
+// Rappel de la disponibilité de l'athlète pour la date choisie.
+function dispoDuJour(){const z=$('pv-dispo'),m=vu?dispo($('pv-d').value):undefined;z.classList.toggle('alerte',m===0);z.textContent=!vu?'':m===undefined?`${vu.prenom} n'a rien indiqué pour ce jour.`:m?`${vu.prenom} : ${m>=600?'disponible sans limite':'disponible '+hm(m)} ce jour-là.`:`${vu.prenom} n'est pas disponible ce jour-là.`}
+$('pv-d').onchange=dispoDuJour;
 function dessinerLignes(){$('pv-bl').hidden=$('pv-sp').value==='Repos';$('pv-l').replaceChildren(...lignes.map((x,i)=>{const d=el('div','bloc'),num=(cle,t,mn)=>{const n=el('input');n.inputMode='decimal';n.value=x[cle]?String(x[cle]).replace('.',','):'';n.placeholder=mn?'1':'0';n.setAttribute('aria-label',t);n.oninput=()=>{const v=Number(n.value.replace(',','.'));x[cle]=cle==='n'?Math.max(1,Math.min(60,Math.round(v)||1)):v>0?v:0;apercu()};const l=el('label','',t);l.append(n);return l};
   const z=el('select');NOMS_Z.forEach((_,k)=>{const o=el('option','','Z'+(k+1));o.value=k+1;z.append(o)});z.value=x.z;z.onchange=()=>{x.z=+z.value;apercu()};const lz=el('label','','Zone');lz.append(z);const s=el('button');s.type='button';s.setAttribute('aria-label','Retirer ce bloc');s.append(icone('fermer'));s.onclick=()=>{lignes.splice(i,1);dessinerLignes()};
   d.append(num('n','Fois',1),num('min','Minutes'),lz,num('rec','Récup'),s);return d}));apercu()}
 function apercu(){const b=versBlocs(lignes.filter(x=>x.min>0)),z=$('pv-vue');z.replaceChildren();if(b.length)z.append(barres(blocsPrevus(b),340,60,'Aperçu du déroulé'),el('div','mut',dur(b.reduce((s,x)=>s+x.min*60,0))+' au total'))}
-$('pv-plus').onclick=()=>{lignes.push({n:1,min:lignes.length?0:15,z:2,rec:0});dessinerLignes()};$('pv-sp').onchange=dessinerLignes;$('prevoir').onclick=()=>editer();$('pv-retour').onclick=()=>show(avant);
+$('pv-plus').onclick=()=>{lignes.push({n:1,min:lignes.length?0:15,z:2,rec:0});dessinerLignes()};$('pv-sp').onchange=dessinerLignes;$('prevoir').onclick=()=>editer();$('prep').onclick=()=>{if(!pour)chatVide(vu);show('chat')};$('pv-retour').onclick=()=>show(avant);
 $('pf').onsubmit=async e=>{e.preventDefault();const b=e.submitter,sp=$('pv-sp').value,bl=sp==='Repos'?[]:versBlocs(lignes.filter(x=>x.min>0)),d=$('pv-d').value;if(bl.length>80||bl.some(x=>x.min>600)){$('pv-m').textContent='Déroulé trop long : 80 blocs et 600 minutes par bloc au plus.';return}
  if(b)b.disabled=true;const{error}=await sb.rpc('prevoir',{p_user:vu?.id||user.id,p_id:edite?.id??null,p_d:d,p_sport:sp,p_titre:$('pv-t').value.trim(),p_detail:$('pv-c').value.trim(),p_blocs:bl.length?bl:null});if(b)b.disabled=false;if(error){$('pv-m').textContent='La séance n\'a pas été enregistrée. Réessaie.';return}
  ouvertes.set(lundi(d),true);await refresh();show('sem')};

@@ -50,9 +50,10 @@
 <div id="tete" hidden><header class="barre" id="barre-moi"><b>Carnet</b><button class="rond" id="sync-b" type="button" aria-label="Actualiser depuis Garmin"><svg class="ic"><use href="#i-maj"/></svg></button></header>
 <header class="barre" id="barre-ath" hidden><button class="rond" id="ath-retour" type="button" aria-label="Retour aux athlètes"><svg class="ic"><use href="#i-retour"/></svg></button><b id="ath-n"></b><i class="vide"></i></header>
 <div class="mut" id="sync-t" role="status"></div>
-<div class="puces" id="puces"><button type="button" data-t="sem">Semaine</button><button type="button" data-t="add">Ajouter</button><button type="button" data-t="obj">Objectifs</button></div></div>
+<div class="puces" id="puces"><button type="button" data-t="sem">Semaine</button><button type="button" data-t="dispo" hidden>Disponibilités</button><button type="button" data-t="add">Ajouter</button><button type="button" data-t="obj">Objectifs</button></div></div>
 
-<section id="s-sem" hidden><div id="accueil"></div><button class="alt" id="prevoir" type="button"><svg class="ic"><use href="#i-plus"/></svg><span>Prévoir une séance</span></button><div id="futur"></div><div id="passe"></div><button class="alt" id="more" type="button" hidden>Voir plus de semaines</button></section>
+<section id="s-sem" hidden><div id="accueil"></div><button class="noir" id="prep" type="button" hidden><svg class="ic"><use href="#i-chat"/></svg><span></span></button><button class="alt" id="prevoir" type="button"><svg class="ic"><use href="#i-plus"/></svg><span>Prévoir une séance</span></button><div id="retours"></div><div id="futur"></div><div id="passe"></div><button class="alt" id="more" type="button" hidden>Voir plus de semaines</button></section>
+<section id="s-dispo" hidden></section>
 <section id="s-add" hidden><h1>Ajouter une sortie</h1><p class="mut" id="add-t"></p>
 <div class="card" id="add-fit" hidden><h2>Avec un fichier</h2><div class="mut">Le plus complet : watts, zones et courbes. Prends le fichier .fit de ton compteur ou de ta montre. Sur connect.garmin.com : ouvre la sortie, puis la roue dentée, et exporte le fichier d'origine.</div><input id="fit" type="file" hidden multiple><button class="noir" id="fit-b" type="button">Choisir un fichier</button><div class="mut" id="fit-m" role="status"></div></div>
 <form class="card" id="f">
@@ -65,13 +66,13 @@
 <button class="go">Enregistrer</button><div class="mut" id="msg" role="status"></div></form></section>
 <section id="s-obj" hidden></section>
 
-<section id="s-chat" hidden><header class="barre"><button class="rond" id="ch-liste" type="button" aria-label="Mes conversations"><svg class="ic"><use href="#i-liste"/></svg></button><b>Chat</b><button class="rond" id="ch-neuf" type="button" aria-label="Nouvelle conversation"><svg class="ic"><use href="#i-plus"/></svg></button></header>
+<section id="s-chat" hidden><header class="barre"><button class="rond" id="ch-liste" type="button" aria-label="Mes conversations"><svg class="ic"><use href="#i-liste"/></svg></button><button class="rond" id="ch-retour" type="button" aria-label="Retour au calendrier" hidden><svg class="ic"><use href="#i-retour"/></svg></button><b id="ch-titre">Chat</b><button class="rond" id="ch-neuf" type="button" aria-label="Nouvelle conversation"><svg class="ic"><use href="#i-plus"/></svg></button></header>
 <div id="ch-accueil"></div><div id="ch-fil" aria-live="polite"></div></section>
 <section id="s-conv" hidden><header class="barre"><button class="rond" id="cv-retour" type="button" aria-label="Retour au chat"><svg class="ic"><use href="#i-retour"/></svg></button><b>Conversations</b><i class="vide"></i></header><div id="cv"></div></section>
 
 <section id="s-ath" hidden><header class="barre"><b>Athlètes</b></header><button class="noir" id="inviter" type="button"><svg class="ic"><use href="#i-partage"/></svg>Inviter un athlète</button><div id="ath-lien"></div><div id="ath-l"></div></section>
 <section id="s-prev" hidden><header class="barre"><button class="rond" id="pv-retour" type="button" aria-label="Retour"><svg class="ic"><use href="#i-retour"/></svg></button><b id="pv-h">Prévoir une séance</b><i class="vide"></i></header>
-<form class="card" id="pf"><label for="pv-d">Date</label><input id="pv-d" type="date" required>
+<form class="card" id="pf"><label for="pv-d">Date</label><input id="pv-d" type="date" required><div class="mut" id="pv-dispo" role="status"></div>
 <label for="pv-sp">Sport</label><select id="pv-sp"><option>Vélo</option><option>Course</option><option>Natation</option><option>Marche</option><option>Musculation</option><option>Repos</option><option>Autre</option></select>
 <label for="pv-t">Titre</label><input id="pv-t" maxlength="120" required placeholder="Endurance 1 h 30" autocomplete="off">
 <label for="pv-c">Consignes (facultatif)</label><textarea id="pv-c" rows="3" maxlength="4000"></textarea>
@@ -83,6 +84,6 @@
 </main>
 <div id="flotte"><button class="noir" id="analyser" type="button" hidden><svg class="ic"><use href="#i-chat"/></svg>Analyser</button>
 <form id="ch-f" hidden><div id="ch-joint" hidden></div><div class="saisie"><textarea id="ch-t" rows="1" maxlength="4000" placeholder="Écris ton message" aria-label="Ton message"></textarea><button class="rond plein" id="ch-go" aria-label="Envoyer"><svg class="ic"><use href="#i-envoi"/></svg></button></div></form>
-<nav aria-label="Navigation" hidden><button type="button" data-n="cal"><svg class="ic"><use href="#i-cal"/></svg>Calendrier</button><button type="button" data-n="chat"><svg class="ic"><use href="#i-chat"/></svg>Chat</button><button type="button" data-n="ath" id="nav-ath" hidden><svg class="ic"><use href="#i-groupe"/></svg>Athlètes</button><button type="button" data-n="pro"><svg class="ic"><use href="#i-profil"/></svg>Profil</button></nav></div>
+<nav aria-label="Navigation" hidden><button type="button" data-n="cal"><svg class="ic"><use href="#i-cal"/></svg>Calendrier</button><button type="button" data-n="chat"><svg class="ic"><use href="#i-chat"/></svg>Chat</button><button type="button" data-n="ath" id="nav-ath" hidden><svg class="ic"><use href="#i-groupe"/></svg>Athlètes<i id="nav-neuf" hidden></i></button><button type="button" data-n="pro"><svg class="ic"><use href="#i-profil"/></svg>Profil</button></nav></div>
 <script src="supabase-js.js"></script><script src="graphes.js"></script><script src="app.js"></script><script src="chat.js"></script><script src="coach.js"></script>
 </body></html>

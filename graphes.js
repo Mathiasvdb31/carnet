@@ -7,6 +7,9 @@ function icone(n){const s=S('svg',{class:'ic','aria-hidden':'true'});s.append(S(
 const ICONES={'Vélo':'velo','Course':'course','Marche':'course','Randonnée':'course','Natation':'natation','Musculation':'muscu','Repos':'repos'};
 const dur=s=>{const m=Math.round(s/60);return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')};
 const chrono=s=>s>=3600?Math.floor(s/3600)+':'+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(Math.round(s%60)).padStart(2,'0'):Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+// 90 → « 1 h 30 », 60 → « 1 h ».
+const hm=m=>m>=600?'sans limite':m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+String(m%60).padStart(2,'0'):'');
+const de=n=>(/^[aeiouâàäéèêëîïôöûüœ]/i.test(n)?'d\'':'de ')+n;
 const dec=(x,n=1)=>Number(x).toFixed(n).replace('.',',');
 
 const BORNES=[.55,.75,.9,1.05,1.2,1.5],NOMS_Z=['Récupération','Endurance','Tempo','Seuil','VO₂max','Anaérobie','Sprint'];

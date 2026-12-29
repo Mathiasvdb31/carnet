@@ -4,7 +4,7 @@ const URL_BASE='https://fycmhjjvungovkvnllei.supabase.co',CLE_PUBLIQUE='sb_publi
 const sb=supabase.createClient(URL_BASE,CLE_PUBLIQUE);
 
 // ---- Navigation ----
-const CAL=['sem','add','obj'],MENU=[...CAL,'chat','ath','pro'];
+const CAL=['sem','dispo','add','obj'],MENU=[...CAL,'chat','ath','pro'];
 let page_='login',avant='sem',hauteur=0;
 // Sur un grand écran : menu à gauche et semaine en 7 colonnes. Le téléphone garde sa présentation.
 const PC=matchMedia('(min-width:1100px)');PC.onchange=()=>{draw();show(page_)};
@@ -27,11 +27,13 @@ const allure=(s,km)=>{const p=Math.round(s/km);return Math.floor(p/60)+':'+Strin
 const longue=d=>midi(d).toLocaleDateString('fr-BE',{weekday:'long',day:'numeric',month:'long',...(d.slice(0,4)!==auj().slice(0,4)&&{year:'numeric'})});
 
 // ---- Données ----
-const VIDE=()=>({fiche:null,sync:null,nolio:null,coach:null,sorties:[],prevues:[],minis:{}});
+const VIDE=()=>({fiche:null,sync:null,nolio:null,coach:null,suivi:null,sorties:[],prevues:[],dispos:[],retours:[],minis:{}});
 // vu : l'athlète regardé par son coach. Ses données passent par des fonctions qui vérifient ce lien.
 let vu=null;const lire=(t,c)=>vu?sb.rpc('athlete_'+t,{p:vu.id}).select(c):sb.from(t).select(c);
 let user=null,D=VIDE(),semaines=8,charge=0;
 const ouvertes=new Map(),CACHE='carnet.cache2',LOCAL='carnet.sorties';
+// Une personne suivie par un coach dans Carnet ne change pas son plan elle-même (la base le refuse aussi).
+const suivi=()=>!vu&&!!D.fiche?.coach_id;
 const ftp=()=>D.fiche?.ftp||null;
 const prevSec=p=>p.blocs?p.blocs.reduce((s,b)=>s+b.min*60,0):0;
 const prevCharge=p=>p.blocs?Math.round(p.blocs.reduce((s,b)=>s+b.min/60*TYPE_IF[b.z-1]**2*100,0)):0;
@@ -39,6 +41,7 @@ const prevCharge=p=>p.blocs?Math.round(p.blocs.reduce((s,b)=>s+b.min/60*TYPE_IF[
 // Une sortie saisie à la main disparaît quand la même arrive de Garmin ou d'un fichier.
 function sansDoublons(l){const g=l.filter(r=>r.source!=='manuel');return l.filter(r=>r.source!=='manuel'||!g.some(x=>x.d===r.d&&x.sport===r.sport&&Math.abs(x.km-r.km)<=Math.max(.5,r.km*.05)))}
 
+const dispo=d=>D.dispos.find(x=>x.d===d)?.minutes;
 // Relie chaque séance prévue à la sortie du même jour et du même sport.
 let faites=[],lien=new Map(),realisee=new Map();
 function relier(){faites=sansDoublons(D.sorties);lien=new Map();realisee=new Map();
@@ -62,19 +65,20 @@ function cartePrevue(p,action){const c=el(action===null?'div':'button','card sor
  c.append(el('span','etiq',p.masquee?'Retirée':ETIQ[p.origine]||'Plan'));if(p.masquee)c.classList.add('passee');a.append(icone(ICONES[p.sport]||'autre'),el('b','',p.titre));c.append(a);
  if(s){const t=el('span','',dur(s)),q=prevCharge(p);if(q&&p.sport==='Vélo')t.append(el('i','',' · Charge ≈ '+q));b.append(t,barres(blocsPrevus(p.blocs),150,12,'Déroulé prévu'))}else if(p.detail)b.append(el('span','txt',p.detail.length>140?p.detail.slice(0,140)+'…':p.detail));
  if(b.childNodes.length)c.append(b);return c}
-function jour(d,cartes){const j=el('div','jour'),x=el('div','date'+(d===auj()?' auj':'')),w=el('div');x.append(midi(d).toLocaleDateString('fr-BE',{weekday:'short'}).replace('.',''),el('b','',midi(d).getDate()));w.append(...cartes);j.append(x,w);return j}
+function jour(d,cartes){const j=el('div','jour'),x=el('div','date'+(d===auj()?' auj':'')),w=el('div'),m=vu&&d>=auj()?dispo(d):undefined;x.append(midi(d).toLocaleDateString('fr-BE',{weekday:'short'}).replace('.',''),el('b','',midi(d).getDate()));if(m!==undefined)x.append(el('small',m?'':'non',m?hm(m):'pas dispo'));w.append(...cartes);j.append(x,w);return j}
 
 // ---- Calendrier ----
 function nomSemaine(l){const n=Math.round((midi(l)-midi(lundi(auj())))/6048e5);if(n===0)return'Cette semaine';if(n===1)return'La semaine prochaine';if(n===-1)return'La semaine dernière';
  const o={day:'numeric',month:'short',...(l.slice(0,4)!==auj().slice(0,4)&&n<-8&&{year:'numeric'})},f=plusJ(l,6);return midi(l).toLocaleDateString('fr-BE',{day:'numeric',...(l.slice(5,7)!==f.slice(5,7)&&{month:'short'})})+' – '+midi(f).toLocaleDateString('fr-BE',o)}
-function semaine(l,rs,ps){const z=el('div','sem'),h=el('button'),g=el('div'),s=el('div','mut'),corps=el('div'),fin=plusJ(l,6),actuelle=l===lundi(auj()),ouverte=ouvertes.get(l)??l>=lundi(auj());
+function semaine(l,rs,ps){const z=el('div','sem'),h=el('button'),g=el('div'),s=el('div','mut'),corps=el('div'),fin=plusJ(l,6),actuelle=l===lundi(auj()),ouverte=ouvertes.get(l)??(l>=lundi(auj())&&(ps.length>0||l<=plusJ(lundi(auj()),14)));
  const fait=rs.reduce((a,r)=>a+r.duree_s,0),tss=rs.reduce((a,r)=>a+(+r.tss||0),0),reste=ps.filter(p=>!p.masquee&&!realisee.has(p.id)&&p.d>=auj()).reduce((a,p)=>a+prevSec(p),0);
  const bout=(v,t)=>{if(s.childNodes.length)s.append(' · ');s.append(el('b','',v),t)};
  if(fait||fin<auj())bout(dur(fait),rs.length?` en ${rs.length} sortie${rs.length>1?'s':''}`:'');if(tss){s.append(' · Charge ');s.append(el('b','',tss))}if(reste)bout(dur(reste),fait?' encore prévues':' prévues');if(!s.childNodes.length){const n=ps.filter(p=>p.sport!=='Repos'&&!p.masquee).length;s.textContent=n?n+(n>1?' séances prévues':' séance prévue'):'Rien pour le moment'}
+ const libres=vu?D.dispos.filter(x=>x.d>=auj()&&x.d>=l&&x.d<=fin&&x.minutes).length:0;if(libres)s.append(` · ${libres} jour${libres>1?'s':''} dispo`);
  h.type='button';h.setAttribute('aria-expanded',ouverte);g.append(el('h2','',nomSemaine(l)),s);h.append(g,icone('bas'));h.onclick=()=>{ouvertes.set(l,!ouverte);draw()};z.append(h,corps);if(!ouverte)return z;if(PC.matches)corps.className='sept';
  for(let d=l;d<=fin;d=plusJ(d,1)){const c=[...rs.filter(r=>r.d===d).sort((a,b)=>(a.debut||'')<(b.debut||'')?-1:1).map(r=>carteSortie(r)),...ps.filter(p=>p.d===d&&!realisee.has(p.id)&&!(p.sport==='Repos'&&d<auj())).map(p=>cartePrevue(p))];
-  if(PC.matches){if(D.fiche&&d>=auj()){const b=el('button','plusjour');b.type='button';b.setAttribute('aria-label','Prévoir une séance le '+longue(d));b.append(icone('plus'));b.onclick=()=>editer(null,d);c.push(b)}corps.append(jour(d,c))}
-  else if(c.length)corps.append(jour(d,c));else if(actuelle&&d===auj())corps.append(jour(d,[el('div','card mut','Rien de prévu aujourd\'hui.')]))}
+  if(PC.matches){if(D.fiche&&d>=auj()&&!suivi()){const b=el('button','plusjour');b.type='button';b.setAttribute('aria-label','Prévoir une séance le '+longue(d));b.append(icone('plus'));b.onclick=()=>editer(null,d);c.push(b)}corps.append(jour(d,c))}
+  else if(c.length)corps.append(jour(d,c));else if(vu&&d>=auj()&&dispo(d)){const b=el('button','card mut libre','Prévoir une séance');b.type='button';b.prepend(icone('plus'));b.onclick=()=>editer(null,d);corps.append(jour(d,[b]))}else if(actuelle&&d===auj())corps.append(jour(d,[el('div','card mut','Rien de prévu aujourd\'hui.')]))}
  return z}
 
 function page(id,p){const s=$(id);s.replaceChildren();if(!p)return;if(id!=='pro')s.append(el('h1','',p.titre));let grille=null;
@@ -84,11 +88,12 @@ function page(id,p){const s=$(id);s.replaceChildren();if(!p)return;if(id!=='pro'
 
 function draw(){relier();const cette=lundi(auj()),sem=new Map([[cette,[[],[]]]]);
  const dans=(d,i,x)=>{const l=lundi(d);if(!sem.has(l))sem.set(l,[[],[]]);sem.get(l)[i].push(x)};faites.forEach(r=>dans(r.d,0,r));D.prevues.forEach(p=>(vu||!p.masquee)&&dans(p.d,1,p));
+ if(vu)for(const x of D.dispos)if(x.d>=auj()&&!sem.has(lundi(x.d)))sem.set(lundi(x.d),[[],[]]);
  if(PC.matches)for(const n of[7,14,21])if(!sem.has(plusJ(cette,n)))sem.set(plusJ(cette,n),[[],[]]);
  const cles=[...sem.keys()].sort(),avenir=cles.filter(l=>l>=cette),passe=cles.filter(l=>l<cette&&(sem.get(l)[0].length||l>=plusJ(cette,-7))).reverse();
  if(D.fiche)$('futur').replaceChildren(...avenir.map(l=>semaine(l,...sem.get(l))));
  $('passe').replaceChildren(...passe.slice(0,semaines).map(l=>semaine(l,...sem.get(l))));$('more').hidden=passe.length<=semaines;
- const c=D.fiche?.contenu||{};if(!vu&&D.prevues.some(p=>p.d>=auj()&&!p.masquee))$('futur').append(el('p','mut',(c.plan?.note&&!D.nolio?c.plan.note+' ':'')+'Pour adapter ta semaine, demande-le dans le chat.'));
+ const c=D.fiche?.contenu||{};if(!vu&&D.prevues.some(p=>p.d>=auj()&&!p.masquee))$('futur').append(el('p','mut',suivi()?'Une séance trop dure, un empêchement ? Dis-le dans le chat : ton coach reçoit un résumé.':(c.plan?.note&&!D.nolio?c.plan.note+' ':'')+'Pour adapter ta semaine, demande-le dans le chat.'));
  if(!vu){page('pro',c.profil);if(D.fiche?.prenom)$('pro-t').textContent=D.fiche.prenom}page('s-obj',c.objectifs);dessinerCoach();
  const s=D.sync;if(vu){$('sync-t').textContent='';chargerMinis();return}$('sync-b').hidden=!s;$('sync-t').textContent='';$('pro-g').textContent='Pas de compte Garmin relié. Ajoute tes sorties avec un fichier ou à la main, dans « Ajouter ».';
  if(s){const m=s.dernier_succes?Math.round((Date.now()-new Date(s.dernier_succes))/6e4):null;
@@ -108,9 +113,9 @@ function garder(){if(vu)return;try{localStorage.setItem(CACHE,JSON.stringify({qu
 async function tout(){const l=[];for(let i=0;;i+=1000){const{data,error}=await lire('sorties','id,source,d,debut,sport,nom,km,duree_s,deplus,w_moy,w_norm,w_max,cadence,note,detail_etat,tss:detail->tss,fi:detail->if').order('d',{ascending:false}).order('debut',{ascending:false,nullsFirst:false}).order('id').range(i,i+999);if(error)throw error;l.push(...data);if(data.length<1000)return l}}
 const horsLigne=()=>$('sync-t').textContent='Hors ligne : dernières données enregistrées.';
 async function refresh(){if(!user)return;const n=++charge,qui=user.id,v=vu;if(!navigator.onLine){horsLigne();return}
- try{const rien={data:null},[a,b,o,k,c,p]=await Promise.all([v?sb.rpc('athlete_fiche',{p:v.id}).maybeSingle():sb.from('sportifs').select('prenom,nom,ftp,contenu,infos,memoire,est_coach,coach_id').maybeSingle(),v?rien:sb.from('garmin_sync').select('historique_fini,dernier_succes,erreur').maybeSingle(),v?rien:sb.from('nolio_sync').select('nb,dernier_succes,erreur').maybeSingle(),v?rien:sb.rpc('mon_coach'),tout(),lire('prevues','id,d,sport,titre,detail,blocs,origine,masquee').gte('d',plusJ(auj(),-180)).order('d').order('id')]);
-  const e=a.error||b.error||o.error||k.error||p.error;if(e)throw e;if(n!==charge||user?.id!==qui||vu!==v)return;
-  if(v&&!a.data){fermerAthlete();show('ath');chargerAthletes();return}D={fiche:a.data,sync:b.data,nolio:o.data,coach:k.data,sorties:c,prevues:p.data,minis:D.minis};garder();draw();
+ try{const rien={data:null},[a,b,o,k,c,p,u,di,re]=await Promise.all([v?sb.rpc('athlete_fiche',{p:v.id}).maybeSingle():sb.from('sportifs').select('prenom,nom,ftp,contenu,infos,memoire,est_coach,coach_id').maybeSingle(),v?rien:sb.from('garmin_sync').select('historique_fini,dernier_succes,erreur').maybeSingle(),v?rien:sb.from('nolio_sync').select('nb,dernier_succes,erreur').maybeSingle(),v?rien:sb.rpc('mon_coach'),tout(),lire('prevues','id,d,sport,titre,detail,blocs,origine,masquee').gte('d',plusJ(auj(),-180)).order('d').order('id'),v?sb.from('suivis').select('memoire').eq('athlete_id',v.id).maybeSingle():rien,lire('dispos','d,minutes').gte('d',lundi(auj())).order('d'),lire('retours','id,d,ressenti,texte,maj_le,lu_le').gte('d',plusJ(auj(),-30)).order('d',{ascending:false})]);
+  const e=a.error||b.error||o.error||k.error||p.error||u.error||di.error||re.error;if(e)throw e;if(n!==charge||user?.id!==qui||vu!==v)return;
+  if(v&&!a.data){fermerAthlete();show('ath');chargerAthletes();return}D={fiche:a.data,sync:b.data,nolio:o.data,coach:k.data,suivi:u.data,sorties:c,prevues:p.data,dispos:di.data,retours:re.data,minis:D.minis};garder();draw();pastille();
   if(!a.data)$('futur').replaceChildren(el('div','card mut',"Ton compte n'est pas encore activé."))}
  catch(e){if(n===charge)horsLigne()}}
 
@@ -121,7 +126,7 @@ async function reprendre(){let l;try{l=JSON.parse(localStorage.getItem(LOCAL)||'
 
 async function entrer(u){if(user?.id===u.id)return;user=u;vu=null;semaines=8;ouvertes.clear();D=VIDE();localStorage.removeItem('carnet.cache');
  try{const c=JSON.parse(localStorage.getItem(CACHE));if(c?.qui===u.id)D={...VIDE(),...c.D}}catch{}
- $('d').value=auj();chatVide();$('futur').replaceChildren(el('p','mut','Chargement…'));draw();show(dernierCal='sem');if(invitation)accueillir();await reprendre();await refresh()}
+ choisis.clear();$('d').value=auj();chatVide();$('futur').replaceChildren(el('p','mut','Chargement…'));draw();show(dernierCal='sem');if(invitation)accueillir();await reprendre();await refresh()}
 function sortir(){user=null;vu=null;D=VIDE();localStorage.removeItem(CACHE);localStorage.removeItem('carnet.cache');ouvertes.clear();chatVide();$('futur').replaceChildren();draw();$('det').replaceChildren();$('cv').replaceChildren();$('pro-t').textContent='Profil';viderCoach();if(invitation&&page_!=='inv')accueillir();else if(!invitation)show('login')}
 // setTimeout : supabase-js déconseille d'appeler la base depuis ce rappel.
 addEventListener('DOMContentLoaded',()=>sb.auth.onAuthStateChange((e,s)=>setTimeout(()=>s?.user?entrer(s.user):(e==='SIGNED_OUT'||e==='INITIAL_SESSION')&&sortir(),0)));
@@ -152,8 +157,8 @@ function ouvrirPrevue(p){const z=$('det'),s=prevSec(p);z.replaceChildren(...ente
  if(s){const c=el('div','card grosbarres');c.append(barres(blocsPrevus(p.blocs),340,150,'Déroulé prévu'),chiffres([['Durée',dur(s)],['Charge estimée',p.sport==='Vélo'&&prevCharge(p)]]));z.append(c)}
  if(p.detail)z.append(el('div','card texte',p.detail));
  if(s){const c=el('div','card');c.append(el('h2','','Déroulé'));let i=0;const u=el('ol');while(i<p.blocs.length){const b=p.blocs[i];let t=`${dec(b.min).replace(',0','')} min en Z${b.z} · ${NOMS_Z[b.z-1]}`;if(ftp()&&p.sport==='Vélo')t+=` (${b.z===1?'moins de '+Math.round(BORNES[0]*ftp()):b.z===7?'plus de '+Math.round(BORNES[5]*ftp()):Math.round(BORNES[b.z-2]*ftp())+' à '+Math.round(BORNES[b.z-1]*ftp())} W)`;u.append(el('li','',t));i++}c.append(u);z.append(c)}
- if(p.origine!=='nolio'&&(vu||p.origine!=='coach')){const m=el('button','alt','Modifier');m.type='button';m.onclick=()=>editer(p);z.append(m)}
- const b=el('button','alt','Retirer du plan');b.type='button';confirmer(b,'Confirmer : retirer du plan',async()=>{const{error}=await sb.rpc('deprevoir',{p_id:p.id});if(error){b.textContent='Échec, réessaie';return}show(avant);refresh()});if(!p.masquee||p.origine==='coach')z.append(b);
+ if(p.origine!=='nolio'&&!suivi()&&(vu||p.origine!=='coach')){const m=el('button','alt','Modifier');m.type='button';m.onclick=()=>editer(p);z.append(m)}
+ const b=el('button','alt','Retirer du plan');b.type='button';confirmer(b,'Confirmer : retirer du plan',async()=>{const{error}=await sb.rpc('deprevoir',{p_id:p.id});if(error){b.textContent='Échec, réessaie';return}show(avant);refresh()});if(!suivi()&&(!p.masquee||p.origine==='coach'))z.append(b);
  $('analyser').onclick=()=>{chatVide();show('chat');$('ch-t').value=`À propos de la séance « ${p.titre} » du ${longue(p.d)} : `;$('ch-t').focus()};$('analyser').lastChild.textContent='En parler';show('det')}
 
 // ---- Détail d'une sortie ----
@@ -196,7 +201,7 @@ function lecture(a){const l=[];
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v8';let saisie=0,neuve=false;
+const VERSION='carnet-v9';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;

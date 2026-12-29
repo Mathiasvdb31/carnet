@@ -59,6 +59,8 @@ nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;
 .lui{margin-top:14px;overflow-wrap:anywhere}.lui p{margin:0 0 10px}.lui ul,.lui ol{margin:0 0 10px}.att{color:var(--mut);animation:p 1.4s ease-in-out infinite}@keyframes p{50%{opacity:.4}}
 .err{border-left:3px solid var(--z5);padding-left:12px;margin-top:14px}
 .prop .jour .date{padding-top:4px}.prop .sortie{box-shadow:none;border:1px solid var(--line)}.prop .sortie .l1{padding-right:0}.prop .sortie .l1 b{white-space:normal}
+.semp{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:18px}.semp .mut{white-space:nowrap}.volume b{color:var(--ink);font-weight:650}.volume .hausse{color:var(--z5)}
+.oter{flex:none;width:44px;height:44px;margin:-11px -12px -11px 0;display:grid;place-items:center;color:var(--mut)}.oter .ic{width:18px!important;height:18px!important}.retiree>:not(.l1),.retiree .l1>:not(.oter){opacity:.4}.retiree .l1 b{text-decoration:line-through}
 .conv{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 16px}.conv>button:first-child{flex:1;min-width:0;text-align:left;padding:9px 0}.conv b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.conv>button:last-child{min-width:44px;min-height:44px;color:var(--mut);font-size:14px;padding:0 10px}
 
 /* Coach, invitations et formulaires */
@@ -68,6 +70,17 @@ nav{max-width:400px!important}
 .athlete{display:flex;gap:14px;align-items:center;width:100%;text-align:left}.athlete>div{min-width:0}.athlete>div>b{display:block;font-size:18px;letter-spacing:-.01em}.athlete .mut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.athlete .mut b{color:var(--ink);font-weight:600}
 .rondnom{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--doux);font-style:normal;font-weight:700}
 .retenu{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line)}.retenu span{flex:1;min-width:0;overflow-wrap:anywhere;padding:8px 0}.retenu button{width:44px;height:44px;display:grid;place-items:center;color:var(--mut)}.retenu .ic{width:18px;height:18px}
+/* Disponibilités et retours */
+.mois{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.mois .tj{min-height:36px;display:grid;place-items:center;font-size:13px;color:var(--mut);border-radius:10px}
+.case{min-height:56px;padding:4px 1px;border-radius:12px;border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.2;white-space:nowrap;overflow:hidden}.case b{font-size:16px}.case .mo{font-size:11px;letter-spacing:-.02em;line-height:19px}.case span{font-size:12px;min-height:15px;color:var(--mut)}
+.case.oui{background:color-mix(in srgb,var(--ok) 15%,var(--card));border-color:transparent}.case.oui span{color:color-mix(in srgb,var(--ok) 65%,var(--ink));font-weight:650}.case.non{background:var(--doux);border-color:transparent}.case.non b{color:var(--mut)}
+.case.auj{border-color:var(--ink)}.case:disabled{opacity:.35}.case[aria-pressed=true]{background:var(--ink);border-color:var(--ink)}.case[aria-pressed=true] :is(b,span){color:var(--bg)}
+.choix{position:sticky;bottom:calc(92px + env(safe-area-inset-bottom));z-index:4;background:var(--card);border:1px solid var(--line);border-radius:20px;margin-top:12px;padding:10px 14px;box-shadow:0 2px 6px #1b1b3a1f,0 8px 26px #1b1b3a24}.choix .mut{color:var(--ink);font-weight:600}.durees{display:flex;gap:8px;margin:8px -14px 0;padding:0 14px 2px;overflow-x:auto;scrollbar-width:none}.durees::-webkit-scrollbar{display:none}.durees button{flex:none;min-height:44px;padding:9px 14px;border-radius:22px;border:1px solid var(--line);font-weight:600}.durees button:disabled{opacity:.6}
+.jour .date small{display:block;font-size:11.5px;line-height:1.25;margin-top:2px;color:color-mix(in srgb,var(--ok) 65%,var(--ink));font-weight:650}.jour .date small.non{color:var(--mut)}.jour .date.auj small{color:var(--bg)}
+.libre{display:flex;align-items:center;gap:8px;width:100%;text-align:left}.libre .ic{width:18px;height:18px}
+.retour{display:block}.card>.retour{border-top:1px solid var(--line);padding:10px 0}.card>h2+.retour{border:0;padding-top:2px}.card>.retour:last-child{padding-bottom:0}.retour .l1{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:2px}.retour .l1 i,.neuf{font-style:normal;font-size:13px;font-weight:650;border-radius:10px;padding:2px 9px;background:var(--doux);color:var(--ink)}.retour .l1 .fort{background:color-mix(in srgb,var(--z5) 16%,var(--card));color:color-mix(in srgb,var(--z5) 70%,var(--ink))}.retour .l1 .neuf,.neuf{background:var(--ink);color:var(--bg)}
+.athlete .neuf{margin-left:auto;flex:none}.alerte{color:color-mix(in srgb,var(--z5) 80%,var(--ink));font-size:14px;font-weight:600;margin-top:4px}
+#nav-ath{position:relative}#nav-neuf{position:absolute;top:7px;left:calc(50% + 9px);width:10px;height:10px;border-radius:50%;background:var(--z5);border:2px solid var(--card);box-sizing:content-box;margin:-2px}
 .bloc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 38px;gap:6px;align-items:end;margin-top:4px}.bloc label{font-size:12px}.bloc input,.bloc select{padding:10px 8px;margin-top:2px}.bloc button{height:46px;display:grid;place-items:center;color:var(--mut)}.bloc .ic{width:18px;height:18px}
 #pv-vue svg{display:block;width:100%;height:60px;margin-top:14px}#pv-bl h2{font-size:17px;margin:18px 0 2px}
 #accueil .bonjour{margin:0 0 12px;font-size:24px}#accueil h2{font-size:17px;margin:0 0 4px}
@@ -78,6 +91,8 @@ label input,label select,label textarea{font-size:16px}
 @media (min-width:1100px){
 .menu{padding-left:200px}.menu main{max-width:1280px;padding:18px 32px 90px}.menu main>section:not(#s-sem,#s-ath){max-width:680px}.menu #tete .puces{margin:10px 0 0;padding-left:2px}
 .menu #flotte{left:200px;padding:26px 32px 18px;background:none}.menu #flotte>*{max-width:680px;margin:0}.menu #ch-f{background:var(--bg)}
+.menu #prep{max-width:420px}.menu .choix{bottom:24px}.menu .durees{flex-wrap:wrap}
+.menu #nav-neuf{top:12px;left:32px}
 .menu nav{position:fixed;left:0;top:0;bottom:0;width:200px;max-width:none!important;margin:0!important;flex-direction:column;gap:4px;padding:26px 12px;border-radius:0;box-shadow:none;border-right:1px solid var(--line)}
 .menu nav button{flex:none;flex-direction:row;gap:12px;padding:12px 14px;font-size:16px;border-radius:14px}
 .menu .barre .vide{display:none}.menu .barre:has(.vide){justify-content:flex-start}
@@ -85,12 +100,13 @@ label input,label select,label textarea{font-size:16px}
 #ath-lien .card{max-width:560px}#ath-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:0 14px}
 .sept{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin-top:10px}
 .sept .jour{display:flex;flex-direction:column;align-items:stretch;gap:0;background:var(--doux);border-radius:18px;padding:6px;min-height:150px}
-.sept .jour .date{margin:0;padding:5px 8px;display:flex;align-items:baseline;justify-content:space-between;border-radius:12px}.sept .jour .date b{font-size:17px}
+.sept .jour .date{margin:0;padding:5px 8px;display:flex;align-items:baseline;justify-content:space-between;border-radius:12px}.sept .jour .date b{font-size:17px}.sept .jour .date b{order:2}.sept .jour .date small{order:1;margin:0 auto 0 7px}
 .sept .jour>div:last-child{display:flex;flex-direction:column;flex:1}
 .sept .card{margin-top:6px;padding:10px 11px;border-radius:14px;box-shadow:none}
 .sept .sortie .l1{gap:7px;align-items:flex-start;padding-right:0}.sept .sortie .l1 .ic{width:19px;height:19px;margin-top:1px}.sept .sortie .l1 b{font-size:15px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}.sept .note-sur{font-size:13px}
 .sept .sortie .l2{flex-direction:column;align-items:stretch;gap:5px;font-size:14px}.sept .sortie .l2 span{white-space:normal}.sept .sortie .l2 svg{width:100%;max-width:none;flex:none}
 .sept .etiq{position:static;display:block;width:fit-content;background:none;padding:0;margin-bottom:3px;font-size:12px}
+.prop.large{width:min(1216px,calc(100vw - 264px))}.prop.large .noir,.prop.large .alt{max-width:420px}.prop.large .sept .sortie{border:0}.prop.large .sept .sortie .l1{position:relative;padding-right:22px}.prop.large .oter{position:absolute;top:-10px;right:-11px;margin:0;width:36px;height:36px}.prop.large .sept .mut{font-size:13px;margin-top:5px}
 .plusjour{display:grid;place-items:center;min-height:44px;margin-top:6px;border-radius:14px;color:var(--mut);flex:1}.plusjour:hover,.plusjour:focus-visible{background:var(--card);color:var(--ink)}.plusjour .ic{width:20px;height:20px}
 }
 @media (min-width:1100px) and (max-width:1320px){.sept .sortie .l1{flex-direction:column;gap:3px}.sept .card{padding:9px}.sept .sortie .l1 b{font-size:14px;hyphens:auto}}
