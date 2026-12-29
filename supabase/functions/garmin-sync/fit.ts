@@ -20,9 +20,13 @@ function value(v: DataView, p: number, size: number, base: number, le: boolean):
   return x === bad || size !== w ? null : x;
 }
 
-export function lireFit(buf: Uint8Array): { laps: Msg[]; records: Msg[] } {
+// Résumé de la sortie : date, sport, durées, distance, puissances, cadence, dénivelé.
+const RESUME = [253, 2, 5, 6, 7, 8, 9, 18, 20, 21, 22, 34];
+
+export function lireFit(buf: Uint8Array): { laps: Msg[]; records: Msg[]; sessions: Msg[]; activite: Msg | null } {
   const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const laps: Msg[] = [], records: Msg[] = [];
+  const laps: Msg[] = [], records: Msg[] = [], sessions: Msg[] = [];
+  let activite: Msg | null = null;
   let o = 0;
   while (o + 12 <= buf.length) {
     if (String.fromCharCode(...buf.subarray(o + 8, o + 12)) !== ".FIT") {
@@ -47,19 +51,19 @@ export function lireFit(buf: Uint8Array): { laps: Msg[]; records: Msg[] } {
       const d = defs[h & 0x80 ? (h >> 5) & 3 : h & 0x0f];
       if (!d || p + d.size > end) break;
       const m: Msg = {};
-      const keep = d.num === 19 || d.num === 20;
+      const keep = (id: number) => d.num === 19 || d.num === 20 || (d.num === 18 && RESUME.includes(id)) || (d.num === 34 && id === 5);
       let q = p;
       for (const [id, size, base] of d.fields) {
-        if (keep || id === 253) { const x = value(v, q, size, base, d.le); if (x !== null) m[id] = x; }
+        if (id === 253 || keep(id)) { const x = value(v, q, size, base, d.le); if (x !== null) m[id] = x; }
         q += size;
       }
       p += d.size;
       if (h & 0x80) { last += ((h & 0x1f) - (last & 0x1f) + 32) % 32; m[253] = last; } else if (m[253]) last = m[253];
-      if (d.num === 19) laps.push(m); else if (d.num === 20 && m[253]) records.push(m);
+      if (d.num === 19) laps.push(m); else if (d.num === 18) sessions.push(m); else if (d.num === 34) activite = m; else if (d.num === 20 && m[253]) records.push(m);
     }
     o = end + 2;
   }
-  return { laps, records };
+  return { laps, records, sessions, activite };
 }
 
 export const DUREES = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200];

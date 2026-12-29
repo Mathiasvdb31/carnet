@@ -27,7 +27,7 @@ input,select,textarea{width:100%;min-width:0;min-height:46px;font:inherit;paddin
 .jour .date.auj{background:var(--ink);color:var(--bg)}.jour .date.auj b{color:var(--bg)}
 .sortie{position:relative;display:block;width:100%;text-align:left;overflow:hidden}.sortie .l1{display:flex;gap:9px;align-items:center}.sortie .l1 .ic{width:23px;height:23px;color:var(--mut)}.sortie .l1 b{flex:1;min-width:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.01em}
 .sortie.prevu .l1{padding-right:48px}.sortie .l2{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:4px;min-height:24px}.sortie .l2 span{white-space:nowrap}.sortie .l2 i{font-style:normal;color:var(--mut)}.sortie .l2 svg{width:42%;max-width:150px;height:26px;flex:0 1 auto}
-.sortie .txt{white-space:normal!important;color:var(--mut);font-size:14px}
+.sortie .txt{white-space:pre-line!important;color:var(--mut);font-size:14px}
 .etiq{position:absolute;top:0;right:0;background:var(--doux);color:var(--mut);font-size:13px;font-weight:650;padding:5px 13px;border-bottom-left-radius:14px}
 .note-sur{font-size:15px;color:var(--mut);white-space:nowrap}.passee{opacity:.62}
 
@@ -60,3 +60,16 @@ nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;
 .err{border-left:3px solid var(--z5);padding-left:12px;margin-top:14px}
 .prop .jour .date{padding-top:4px}.prop .sortie{box-shadow:none;border:1px solid var(--line)}.prop .sortie .l1{padding-right:0}.prop .sortie .l1 b{white-space:normal}
 .conv{display:flex;align-items:center;gap:6px;padding:4px 4px 4px 16px}.conv>button:first-child{flex:1;min-width:0;text-align:left;padding:9px 0}.conv b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.conv>button:last-child{min-width:44px;min-height:44px;color:var(--mut);font-size:14px;padding:0 10px}
+
+/* Coach, invitations et formulaires */
+.texte{white-space:pre-wrap;overflow-wrap:anywhere}
+.alt{display:flex;align-items:center;justify-content:center;gap:8px}.danger{color:var(--z5)}
+nav{max-width:400px!important}
+.athlete{display:flex;gap:14px;align-items:center;width:100%;text-align:left}.athlete>div{min-width:0}.athlete>div>b{display:block;font-size:18px;letter-spacing:-.01em}.athlete .mut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.athlete .mut b{color:var(--ink);font-weight:600}
+.rondnom{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--doux);font-style:normal;font-weight:700}
+.retenu{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line)}.retenu span{flex:1;min-width:0;overflow-wrap:anywhere;padding:8px 0}.retenu button{width:44px;height:44px;display:grid;place-items:center;color:var(--mut)}.retenu .ic{width:18px;height:18px}
+.bloc{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 38px;gap:6px;align-items:end;margin-top:4px}.bloc label{font-size:12px}.bloc input,.bloc select{padding:10px 8px;margin-top:2px}.bloc button{height:46px;display:grid;place-items:center;color:var(--mut)}.bloc .ic{width:18px;height:18px}
+#pv-vue svg{display:block;width:100%;height:60px;margin-top:14px}#pv-bl h2{font-size:17px;margin:18px 0 2px}
+#accueil .bonjour{margin:0 0 12px;font-size:24px}#accueil h2{font-size:17px;margin:0 0 4px}
+label input,label textarea{margin-top:4px}
+label input,label select,label textarea{font-size:16px}

@@ -3,6 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { unzipSync } from "npm:fflate@0.8.2";
 import { analyser } from "./fit.ts";
+import { importer } from "./fichier.ts";
 
 const GARMIN = "https://personal.connectapi.garmin.com";
 const cors = {
@@ -129,6 +130,14 @@ Deno.serve(async (req) => {
     const { data } = await db.auth.getUser(jwt);
     demandeur = data.user?.id ?? null;
     if (!demandeur) return json({ erreur: "Refusé" }, 401);
+    // Un fichier envoyé par la personne : rien à voir avec le compte Garmin relié.
+    if (req.headers.get("content-type")?.startsWith("application/octet-stream")) {
+      if (Number(req.headers.get("content-length") ?? 0) > 20e6) return json({ erreur: "Fichier trop lourd (20 Mo au plus)." }, 413);
+      const o = new Uint8Array(await req.arrayBuffer());
+      if (o.length > 20e6) return json({ erreur: "Fichier trop lourd (20 Mo au plus)." }, 413);
+      const r = await importer(db, demandeur, o);
+      return json(r, "erreur" in r ? 400 : 200);
+    }
   }
 
   // Une seule clé Garmin, donc un seul propriétaire : jamais mélangé avec une autre personne.

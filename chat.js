@@ -8,7 +8,8 @@ function dessinerChat(){const a=$('ch-accueil');a.hidden=fil.length>0;$('ch-go')
  if(fil.length)return;a.replaceChildren();if(!D.fiche)return;
  a.append(el('div','bonjour','Bonjour'+(D.fiche.prenom?', '+D.fiche.prenom:'')));
  const r=faites[0];if(r){const c=el('div','card'),b=el('button','noir');b.type='button';b.append(icone('chat'),'Analyser');b.onclick=()=>analyserSortie(r);const k=carteSortie(r);k.style.border='1px solid var(--line)';k.style.boxShadow='none';c.append(el('h2','','C\'était comment ?'),k,b);a.append(c)}
- const i=el('div','idees');['Que faire demain ?','Allège ma semaine','Compare mes dernières sorties'].forEach(t=>{const b=el('button','',t);b.type='button';b.onclick=()=>envoyer(t);i.append(b)});a.append(i)}
+ const i=el('div','idees');[...(connu()?[]:['Apprends à me connaître']),'Que faire demain ?','Allège ma semaine','Compare mes dernières sorties'].forEach(t=>{const b=el('button','',t);b.type='button';b.onclick=()=>envoyer(t);i.append(b)});a.append(i)}
+const connu=()=>!!(D.fiche.contenu?.profil||D.fiche.memoire?.length||Object.keys(D.fiche.infos||{}).length);
 const resume=r=>`${midi(r.d).toLocaleDateString('fr-BE',{weekday:'short',day:'numeric',month:'short'})} · ${r.nom||r.sport}`;
 function analyserSortie(r){if(occupe){show('chat');return}chatVide();joint=r;show('chat');envoyer('Analyse cette sortie.')}
 
@@ -19,9 +20,9 @@ function texteRiche(t){const z=el('div','lui');let liste=null,p=null;for(const b
   liste=null;if(p)p.append(el('br'));else{p=el('p');z.append(p)}gras(p,l.replace(/^#+\s*/,''))}return z}
 
 function proposition(m){const c=el('div','card prop');c.append(el('h2','','Proposition'));const jours=[...new Set(m.proposition.map(s=>s.d))];jours.forEach(d=>c.append(jour(d,m.proposition.filter(s=>s.d===d).map(s=>{const k=cartePrevue(s,null);k.querySelector('.etiq').remove();if(prevSec(s)&&s.detail)k.append(el('div','mut',s.detail));return k}))));
- const b=el('button','noir',m.acceptee?'Dans ton plan ✓':'Mettre dans mon plan');b.type='button';b.disabled=m.acceptee;const remplace=!m.acceptee&&D.prevues.some(p=>jours.includes(p.d));
+ const b=el('button','noir',m.acceptee?'Dans ton plan ✓':'Mettre dans mon plan');b.type='button';b.disabled=m.acceptee;const deja=m.acceptee?[]:D.prevues.filter(p=>jours.includes(p.d)&&!p.masquee),remplace=deja.length>0;
  b.onclick=async()=>{b.disabled=true;const{error}=await sb.rpc('appliquer_proposition',{p_message:m.id});if(error){b.disabled=false;b.textContent='Échec, réessaie';return}m.acceptee=true;await refresh();afficherFil()};
- if(remplace)c.append(el('p','mut','Remplace ce qui était prévu ces jours-là.'));c.append(b);return c}
+ if(remplace)c.append(el('p','mut',deja.some(p=>ETIQ[p.origine])?'Remplace une séance de ton coach. Il le verra.':'Remplace ce qui était prévu ces jours-là.'));c.append(b);return c}
 function afficherFil(){$('ch-fil').replaceChildren(...fil.flatMap(m=>{if(m.role==='user'){const r=m.sortie_id&&D.sorties.find(x=>x.id===m.sortie_id);return[...(r?[carteSortie(r)]:[]),el('div','moi',m.texte)]}return[texteRiche(m.texte),...(m.proposition?[proposition(m)]:[])]}));dessinerChat()}
 const enBas=()=>scrollTo(0,document.documentElement.scrollHeight);
 
@@ -41,7 +42,7 @@ async function envoyer(texte){texte=texte.trim();if(!texte||occupe)return;const 
   if(conv)for(let k=0;k<20&&!fin;k++){await new Promise(f=>setTimeout(f,3000));if(!ici())return;try{const l=await lireConv(conv);if(!ici())return;if(l.length>avantMoi.length){fil=l;occupe=false;afficherFil();return}}catch{}}
   erreur='Connexion coupée. Vérifie ton réseau et réessaie.'}
  if(!ici())return;occupe=false;
- if(fin){fil.push({id:fin.fin,role:'assistant',texte:fin.texte,proposition:fin.proposition,acceptee:false});afficherFil();if(fin.proposition)enBas();return}
+ if(fin){fil.push({id:fin.fin,role:'assistant',texte:fin.texte,proposition:fin.proposition,acceptee:false});afficherFil();if(fin.retenu)refresh();if(fin.proposition)enBas();return}
  fil=avantMoi;if(!fil.length)conv=null;const b=el('button','alt','Réessayer');b.type='button';b.onclick=()=>{joint=s;envoyer(texte)};z.replaceChildren(el('div','err',erreur),b);$('ch-go').disabled=false;enBas()}
 
 // ---- Saisie ----

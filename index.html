@@ -23,31 +23,45 @@
 <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
 <symbol id="i-chat" viewBox="0 0 24 24"><path d="M12 4c5 0 8.5 3.2 8.5 7.3s-3.5 7.3-8.5 7.3c-.9 0-1.8-.1-2.6-.3L5 20.5l.9-3.7C4.4 15.5 3.5 13.5 3.5 11.3 3.5 7.2 7 4 12 4z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01" stroke-width="2.4"/></symbol>
 <symbol id="i-profil" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></symbol>
+<symbol id="i-groupe" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c.6-3.5 3-5.2 6.5-5.2s5.9 1.7 6.5 5.2M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.3 3.6 4.7"/></symbol>
 <symbol id="i-maj" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 3.5v4h-4"/></symbol>
 <symbol id="i-retour" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
 <symbol id="i-bas" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
 <symbol id="i-liste" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-partage" viewBox="0 0 24 24"><path d="M12 14.5V3.5M8 7l4-3.7L16 7M7 10.5H5.5v10h13v-10H17"/></symbol>
 <symbol id="i-envoi" viewBox="0 0 24 24"><path d="M12 19.5v-15M5.5 11 12 4.5l6.5 6.5"/></symbol>
 <symbol id="i-fermer" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
 </defs></svg>
 <main>
-<section id="s-login" class="pad" hidden><h1>Carnet</h1><div class="mut">Espace privé. Connecte-toi pour voir tes séances.</div><form class="card" id="lf">
+<section id="s-login" class="pad" hidden><h1>Carnet</h1><div class="mut">Espace privé. Connecte-toi pour voir tes séances.</div><div class="mut" id="login-t"></div><form class="card" id="lf">
 <label for="em">Adresse e-mail</label><input id="em" type="email" autocomplete="username" autocapitalize="none" required>
 <label for="pw">Mot de passe</label><input id="pw" type="password" autocomplete="current-password" required>
 <button class="go">Se connecter</button><div class="mut" id="lmsg" role="status"></div></form></section>
 
-<div id="tete" hidden><header class="barre"><b>Carnet</b><button class="rond" id="sync-b" type="button" aria-label="Actualiser depuis Garmin"><svg class="ic"><use href="#i-maj"/></svg></button></header>
+<section id="s-inv" class="pad" hidden><h1>Carnet</h1><div class="mut" id="inv-t" role="status">Vérification du lien…</div>
+<form class="card" id="if" hidden><div id="if-n"><label for="i-pre">Prénom</label><input id="i-pre" autocomplete="given-name" maxlength="40">
+<label for="i-nom">Nom</label><input id="i-nom" autocomplete="family-name" maxlength="60">
+<label for="i-em">Adresse e-mail</label><input id="i-em" type="email" autocomplete="username" autocapitalize="none"></div>
+<label for="i-pw">Mot de passe (8 caractères au moins)</label><input id="i-pw" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+<button class="go" id="if-go">Créer mon carnet</button><div class="mut" id="imsg" role="status"></div></form>
+<div id="inv-info"></div><button class="alt" id="inv-deja" type="button" hidden>J'ai déjà un compte</button></section>
+
+<div id="tete" hidden><header class="barre" id="barre-moi"><b>Carnet</b><button class="rond" id="sync-b" type="button" aria-label="Actualiser depuis Garmin"><svg class="ic"><use href="#i-maj"/></svg></button></header>
+<header class="barre" id="barre-ath" hidden><button class="rond" id="ath-retour" type="button" aria-label="Retour aux athlètes"><svg class="ic"><use href="#i-retour"/></svg></button><b id="ath-n"></b><i class="vide"></i></header>
 <div class="mut" id="sync-t" role="status"></div>
 <div class="puces" id="puces"><button type="button" data-t="sem">Semaine</button><button type="button" data-t="add">Ajouter</button><button type="button" data-t="obj">Objectifs</button></div></div>
 
-<section id="s-sem" hidden><div id="futur"></div><div id="passe"></div><button class="alt" id="more" type="button" hidden>Voir plus de semaines</button></section>
-<section id="s-add" hidden><h1>Ajouter une sortie</h1><p class="mut">Tes sorties Garmin arrivent seules. Ajoute ici ce qui n'est pas sur Garmin.</p><form class="card" id="f">
+<section id="s-sem" hidden><div id="accueil"></div><button class="alt" id="prevoir" type="button"><svg class="ic"><use href="#i-plus"/></svg><span>Prévoir une séance</span></button><div id="futur"></div><div id="passe"></div><button class="alt" id="more" type="button" hidden>Voir plus de semaines</button></section>
+<section id="s-add" hidden><h1>Ajouter une sortie</h1><p class="mut" id="add-t"></p>
+<div class="card" id="add-fit" hidden><h2>Avec un fichier</h2><div class="mut">Le plus complet : watts, zones et courbes. Prends le fichier .fit de ton compteur ou de ta montre. Sur connect.garmin.com : ouvre la sortie, puis la roue dentée, et exporte le fichier d'origine.</div><input id="fit" type="file" hidden multiple><button class="noir" id="fit-b" type="button">Choisir un fichier</button><div class="mut" id="fit-m" role="status"></div></div>
+<form class="card" id="f">
 <label for="d">Date</label><input id="d" type="date" required>
-<label for="sp">Sport</label><select id="sp"><option>Vélo</option><option>Course</option></select>
-<label for="km">Distance (km)</label><input id="km" inputmode="decimal" autocomplete="off" required>
+<label for="sp">Sport</label><select id="sp"><option>Vélo</option><option>Course</option><option>Natation</option><option>Marche</option><option>Musculation</option><option>Autre</option></select>
+<label for="km">Distance (km)</label><input id="km" inputmode="decimal" autocomplete="off">
 <label for="min">Durée (minutes)</label><input id="min" inputmode="numeric" autocomplete="off" required>
 <label for="w">Puissance moyenne (W, vélo, facultatif)</label><input id="w" inputmode="numeric" autocomplete="off">
+<label for="no">Comment c'était ? (facultatif)</label><textarea id="no" rows="2" maxlength="2000"></textarea>
 <button class="go">Enregistrer</button><div class="mut" id="msg" role="status"></div></form></section>
 <section id="s-obj" hidden></section>
 
@@ -55,11 +69,20 @@
 <div id="ch-accueil"></div><div id="ch-fil" aria-live="polite"></div></section>
 <section id="s-conv" hidden><header class="barre"><button class="rond" id="cv-retour" type="button" aria-label="Retour au chat"><svg class="ic"><use href="#i-retour"/></svg></button><b>Conversations</b><i class="vide"></i></header><div id="cv"></div></section>
 
-<section id="s-pro" hidden><header class="barre"><b id="pro-t">Profil</b></header><div id="pro"></div><h2>Garmin</h2><div class="card mut" id="pro-g"></div><button class="alt" id="out" type="button">Se déconnecter</button></section>
+<section id="s-ath" hidden><header class="barre"><b>Athlètes</b></header><button class="noir" id="inviter" type="button"><svg class="ic"><use href="#i-partage"/></svg>Inviter un athlète</button><div id="ath-lien"></div><div id="ath-l"></div></section>
+<section id="s-prev" hidden><header class="barre"><button class="rond" id="pv-retour" type="button" aria-label="Retour"><svg class="ic"><use href="#i-retour"/></svg></button><b id="pv-h">Prévoir une séance</b><i class="vide"></i></header>
+<form class="card" id="pf"><label for="pv-d">Date</label><input id="pv-d" type="date" required>
+<label for="pv-sp">Sport</label><select id="pv-sp"><option>Vélo</option><option>Course</option><option>Natation</option><option>Marche</option><option>Musculation</option><option>Repos</option><option>Autre</option></select>
+<label for="pv-t">Titre</label><input id="pv-t" maxlength="120" required placeholder="Endurance 1 h 30" autocomplete="off">
+<label for="pv-c">Consignes (facultatif)</label><textarea id="pv-c" rows="3" maxlength="4000"></textarea>
+<div id="pv-bl"><h2>Déroulé (facultatif)</h2><div class="mut">Z1 récupération, Z2 endurance, Z3 tempo, Z4 seuil, Z5 VO₂max, Z6 anaérobie, Z7 sprint. « Récup » : minutes après chaque effort.</div><div id="pv-l"></div><button class="alt" id="pv-plus" type="button">Ajouter un bloc</button><div id="pv-vue"></div></div>
+<button class="go">Enregistrer</button><div class="mut" id="pv-m" role="status"></div></form></section>
+
+<section id="s-pro" hidden><header class="barre"><b id="pro-t">Profil</b></header><div id="pro"></div><div id="pro-infos"></div><div id="pro-nolio"></div><h2>Garmin</h2><div class="card mut" id="pro-g"></div><div id="pro-compte"></div><button class="alt" id="out" type="button">Se déconnecter</button></section>
 <section id="s-det" hidden><header class="barre"><button class="rond" id="back" type="button" aria-label="Retour"><svg class="ic"><use href="#i-retour"/></svg></button></header><div id="det"></div></section>
 </main>
 <div id="flotte"><button class="noir" id="analyser" type="button" hidden><svg class="ic"><use href="#i-chat"/></svg>Analyser</button>
 <form id="ch-f" hidden><div id="ch-joint" hidden></div><div class="saisie"><textarea id="ch-t" rows="1" maxlength="4000" placeholder="Écris ton message" aria-label="Ton message"></textarea><button class="rond plein" id="ch-go" aria-label="Envoyer"><svg class="ic"><use href="#i-envoi"/></svg></button></div></form>
-<nav aria-label="Navigation" hidden><button type="button" data-n="cal"><svg class="ic"><use href="#i-cal"/></svg>Calendrier</button><button type="button" data-n="chat"><svg class="ic"><use href="#i-chat"/></svg>Chat</button><button type="button" data-n="pro"><svg class="ic"><use href="#i-profil"/></svg>Profil</button></nav></div>
-<script src="supabase-js.js"></script><script src="graphes.js"></script><script src="app.js"></script><script src="chat.js"></script>
+<nav aria-label="Navigation" hidden><button type="button" data-n="cal"><svg class="ic"><use href="#i-cal"/></svg>Calendrier</button><button type="button" data-n="chat"><svg class="ic"><use href="#i-chat"/></svg>Chat</button><button type="button" data-n="ath" id="nav-ath" hidden><svg class="ic"><use href="#i-groupe"/></svg>Athlètes</button><button type="button" data-n="pro"><svg class="ic"><use href="#i-profil"/></svg>Profil</button></nav></div>
+<script src="supabase-js.js"></script><script src="graphes.js"></script><script src="app.js"></script><script src="chat.js"></script><script src="coach.js"></script>
 </body></html>

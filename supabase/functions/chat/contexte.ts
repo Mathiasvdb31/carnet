@@ -13,9 +13,11 @@ const plus = (d: string, n: number) => new Date(Date.parse(d + "T12:00Z") + n * 
 const duree = (s: number) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
 const court = (s: number) => s < 60 ? `${s} s` : duree(s);
 
-export function seanceTexte(s: Seance) {
+const coupe = (t: string, n: number) => t.length > n ? t.slice(0, n) + " […]" : t;
+
+export function seanceTexte(s: Seance & { origine?: string }) {
   const min = s.blocs?.reduce((a, b) => a + b.min, 0);
-  return `${s.d} (${jourLong(s.d)}) ${s.sport} : ${s.titre}${s.detail ? ` — ${s.detail}` : ""}${min ? ` ; ${duree(min * 60)}, blocs ${s.blocs!.map((b) => `${b.min} min Z${b.z}`).join(", ")}` : ""}`;
+  return `${s.d} (${jourLong(s.d)}) ${s.sport} : ${s.titre}${s.origine === "coach" || s.origine === "nolio" ? " (donnée par son coach)" : ""}${s.detail ? ` — ${coupe(s.detail.replace(/\s*\n\s*/g, " / "), 260)}` : ""}${min ? ` ; ${duree(min * 60)}, blocs ${s.blocs!.map((b) => `${b.min} min Z${b.z}`).join(", ")}` : ""}`;
 }
 
 // deno-lint-ignore no-explicit-any
@@ -57,10 +59,10 @@ export async function sortieDetail(sb: SupabaseClient, id: string): Promise<stri
 export async function donnees(sb: SupabaseClient, conversation: string | null): Promise<string | null> {
   const auj = aujourdhui();
   const [fiche, sorties, prevues, props] = await Promise.all([
-    sb.from("sportifs").select("ftp,contenu").maybeSingle(),
+    sb.from("sportifs").select("ftp,contenu,infos,memoire,coach_id").maybeSingle(),
     sb.from("sorties").select("d,sport,source,km,duree_s,deplus,w_moy,w_norm,note,tss:detail->tss,np:detail->np")
       .gte("d", plus(auj, -56)).order("d", { ascending: false }).order("debut", { ascending: false }).limit(200),
-    sb.from("prevues").select("d,sport,titre,detail,blocs").gte("d", plus(auj, -7)).lte("d", plus(auj, 21)).order("d").order("id"),
+    sb.from("prevues").select("d,sport,titre,detail,blocs,origine").eq("masquee", false).gte("d", plus(auj, -7)).lte("d", plus(auj, 21)).order("d").order("id"),
     conversation
       ? sb.from("messages").select("proposition,acceptee").eq("conversation_id", conversation).not("proposition", "is", null).order("id", { ascending: false }).limit(1)
       : Promise.resolve({ data: [], error: null }),
@@ -68,6 +70,9 @@ export async function donnees(sb: SupabaseClient, conversation: string | null): 
   if (fiche.error || sorties.error || prevues.error || props.error) throw new Error("lecture des données impossible");
   if (!fiche.data) return null;
   const f = fiche.data.ftp, c = fiche.data.contenu ?? {}, l: string[] = [`Aujourd'hui : ${jourLong(auj)} ${auj}`];
+  // Les IA se trompent souvent de jour de la semaine : on leur donne le calendrier.
+  const lundi1 = plus(auj, 7 - (new Date(auj + "T12:00Z").getUTCDay() + 6) % 7);
+  l.push("Calendrier : " + Array.from({ length: 21 }, (_, n) => plus(auj, n)).map((d) => (d === lundi1 ? "[semaine prochaine] " : d === plus(lundi1, 7) ? "[semaine suivante] " : "") + `${jourLong(d).slice(0, 3)} ${d.slice(5)}`).join(", "));
 
   if (f) l.push(`FTP vélo : ${f} W. Zones de puissance : ` + BORNES.map((b, i) => `Z${i + 1} jusqu'à ${Math.round(b * f)} W`).join(", ") + ", Z7 au-delà. Charge = TSS.");
   for (const k of ["profil", "objectifs"]) {
@@ -76,11 +81,18 @@ export async function donnees(sb: SupabaseClient, conversation: string | null): 
     // deno-lint-ignore no-explicit-any
     l.push(`\n${p.titre} :\n` + (p.blocs ?? []).map((b: any) => b.h2 ? `${b.h2} :` : b.info ? `- ${b.info}` : b.grand ? `- ${b.grand} : ${b.valeur}` : `- ${b.t}${b.s ? ` : ${b.s}` : ""}`).join("\n") + (p.note ? `\n${p.note}` : ""));
   }
+  const i = fiche.data.infos ?? {};
+  const dit = [["Objectif", i.objectif], ["Temps disponible", i.heures], ["Expérience", i.experience], ["Contraintes et blessures", i.contraintes]].filter(([, v]) => v).map(([k, v]) => `- ${k} : ${coupe(String(v), 400)}`);
+  // Les faits les plus récents d'abord, dans la place disponible.
+  let place = 1400;
+  const retenus = [...(fiche.data.memoire ?? []) as string[]].reverse().filter((x) => (place -= x.length) > 0).reverse();
+  l.push("\nCe que la personne a dit d'elle :\n" + ([...dit, ...retenus.map((x) => `- ${x}`)].join("\n") || "Rien pour le moment."));
+  if (fiche.data.coach_id || prevues.data.some((s) => s.origine === "nolio")) l.push("Elle a un coach, qui voit son plan et ses sorties.");
   l.push("\nPlan (séances prévues) :\n" + (prevues.data.map((s) => "- " + seanceTexte(s as Seance)).join("\n") || "Rien de prévu."));
 
-  // Une saisie manuelle déjà présente via Garmin ne compte qu'une fois.
-  const g = sorties.data.filter((r) => r.source === "garmin");
-  const liste = sorties.data.filter((r) => r.source === "garmin" || !g.some((x) => x.d === r.d && x.sport === r.sport && Math.abs(x.km - r.km) <= Math.max(0.5, r.km * 0.05)));
+  // Une saisie manuelle déjà présente avec son fichier ne compte qu'une fois.
+  const g = sorties.data.filter((r) => r.source !== "manuel");
+  const liste = sorties.data.filter((r) => r.source !== "manuel" || !g.some((x) => x.d === r.d && x.sport === r.sport && Math.abs(x.km - r.km) <= Math.max(0.5, r.km * 0.05)));
   const sem = new Map<string, { s: number; tss: number; n: number; trou: boolean }>();
   for (const r of liste) {
     const lundi = plus(r.d, -((new Date(r.d + "T12:00Z").getUTCDay() + 6) % 7)), t = sem.get(lundi) ?? { s: 0, tss: 0, n: 0, trou: false };
@@ -101,6 +113,8 @@ export function verifierSeances(x: unknown): Seance[] {
     const faux = (m: string) => new Error(`séance ${i + 1} : ${m}`);
     if (typeof s?.d !== "string" || !/^\d{4}-\d\d-\d\d$/.test(s.d) || isNaN(Date.parse(s.d)) || new Date(s.d + "T12:00Z").toISOString().slice(0, 10) !== s.d) throw faux("date invalide, attendu AAAA-MM-JJ");
     if (s.d < auj || s.d > plus(auj, 200)) throw faux(`la date doit être entre ${auj} et ${plus(auj, 200)}`);
+    const jour = jourLong(s.d);
+    if (typeof s.jour === "string" && s.jour.trim() && !s.jour.trim().toLowerCase().startsWith(jour.slice(0, 3))) throw faux(`le ${s.d} est un ${jour}, pas un ${s.jour.trim().slice(0, 12)}. Choisis la bonne date dans le calendrier`);
     if (!SPORTS.includes(s.sport)) throw faux("sport inconnu");
     if (typeof s.titre !== "string" || !s.titre.trim() || s.titre.length > 120) throw faux("titre de 1 à 120 caractères");
     if (s.detail != null && (typeof s.detail !== "string" || s.detail.length > 1000)) throw faux("détail trop long");
