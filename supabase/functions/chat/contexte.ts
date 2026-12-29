@@ -89,7 +89,7 @@ export async function sortieDetail(sb: SupabaseClient, id: string): Promise<stri
 export async function donnees(sb: SupabaseClient, conversation: string | null, athlete: string | null = null): Promise<{ texte: string; suivi: boolean; dispos: Map<string, number> } | null> {
   const auj = aujourdhui(), lire = (t: string, c: string) => athlete ? sb.rpc("athlete_" + t, { p: athlete }).select(c) : sb.from(t).select(c);
   const [fiche, sorties, prevues, props, suivi, dispos, retours] = await Promise.all([
-    athlete ? sb.rpc("athlete_fiche", { p: athlete }).maybeSingle() : sb.from("sportifs").select("ftp,contenu,infos,memoire,coach_id").maybeSingle(),
+    athlete ? sb.rpc("athlete_fiche", { p: athlete }).maybeSingle() : sb.from("sportifs").select("prenom,ftp,contenu,infos,memoire,coach_id").maybeSingle(),
     lire("sorties", "d,debut,sport,source,km,duree_s,deplus,w_moy,w_norm,note,tss:detail->tss,np:detail->np")
       .gte("d", plus(auj, -56)).order("d", { ascending: false }).order("debut", { ascending: false }).limit(200),
     lire("prevues", "id,d,sport,titre,detail,blocs,origine").eq("masquee", false).gte("d", plus(auj, -7)).lte("d", plus(auj, athlete ? 42 : 21)).order("d").order("id"),
@@ -105,7 +105,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   const estSuivi = !athlete && !!fiche.data.coach_id;
   const libre = new Map<string, number>((dispos.data as { d: string; minutes: number }[]).map((x) => [x.d, x.minutes]));
   const f = fiche.data.ftp, c = fiche.data.contenu ?? {}, l: string[] = [`Aujourd'hui : ${jourLong(auj)} ${auj}`];
-  if (athlete) l.push(`Athlète : ${fiche.data.prenom ?? "sans prénom"}`);
+  if (athlete || estSuivi) l.push(`${athlete ? "Athlète" : "Prénom de la personne"} : ${fiche.data.prenom ?? "sans prénom"}`);
   // Les IA se trompent souvent de jour de la semaine : on leur donne le calendrier.
   const lundi1 = plus(auj, 7 - (new Date(auj + "T12:00Z").getUTCDay() + 6) % 7);
   l.push("Calendrier" + (athlete || estSuivi ? libre.size ? " (entre parenthèses, la disponibilité donnée par l'athlète ; sans parenthèses : pas dit)" : " (disponibilités : pas encore données par l'athlète)" : "") + " : " + Array.from({ length: athlete ? 35 : 21 }, (_, n) => plus(auj, n)).map((d) => (d === lundi1 ? "[semaine prochaine] " : d === plus(lundi1, 7) ? "[semaine suivante] " : "") + `${jourLong(d).slice(0, 3)} ${d.slice(5)}${libre.has(d) ? ` (${dispoTexte(libre.get(d)!)})` : ""}`).join(", "));

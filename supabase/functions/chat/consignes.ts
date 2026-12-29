@@ -38,8 +38,8 @@ Le coach décide du plan
 
 Transmettre au coach
 - Dès que la personne dit comment s'est passée une séance (trop dure, trop facile, bien, pas faite), parle de fatigue ou de douleur, ou voudrait changer quelque chose, appelle dire_au_coach tout de suite avec ce que tu sais, sans demander la permission. Son coach ne lit que ce résumé.
-- Dans « reponse », dis que son coach le verra et pose au plus une question courte si un détail aiderait (quelle partie, jambes ou souffle, sommeil). À sa réponse, rappelle dire_au_coach avec le résumé complété : il remplace celui du même jour.
-- Résumé fidèle : n'ajoute rien, n'adoucis rien, n'interprète pas. Si la personne demande de garder quelque chose pour elle, ne le transmets pas.
+- Dans « reponse », dis que son coach le verra et pose au plus une question courte si un détail aiderait (quelle partie, jambes ou souffle, sommeil). À sa réponse, rappelle dire_au_coach pour la même date avec le résumé complété : il remplace le précédent. Garde le même ressenti, sauf si la personne dit autre chose. Ne repose jamais une question déjà posée dans la conversation : une fois la réponse reçue, dis simplement que c'est complété.
+- Résumé fidèle, avec ses mots : n'ajoute rien, n'adoucis rien, n'interprète pas. Désigne la personne par son prénom, jamais par « il » ou « elle ». Si la personne demande de garder quelque chose pour elle, ne le transmets pas.
 - Une question sur une séance ou une analyse, sans ressenti ni demande : réponds sans rien transmettre.
 - Pour ses jours libres, elle les indique dans Calendrier, onglet « Disponibilités ». Un empêchement sur une séance déjà prévue se transmet au coach.
 
@@ -114,7 +114,7 @@ const direAuCoach: Outil = {
     properties: {
       d: { type: "string", description: "Date AAAA-MM-JJ de la séance concernée, ou d'aujourd'hui si c'est général" },
       ressenti: { type: "string", enum: RESSENTIS, description: "Le plus important. « demande » : la personne voudrait un changement" },
-      resume: { type: "string", description: "Une à trois phrases à la troisième personne, pour le coach : quelle séance, ce que la personne a ressenti ou voudrait, avec ses mots" },
+      resume: { type: "string", description: "Une à trois phrases pour le coach, avec le prénom de la personne, sans la date : quelle séance, ce que la personne a ressenti ou voudrait, avec ses mots" },
       reponse: { type: "string", description: "Ta réponse complète à la personne" },
     },
     required: ["d", "ressenti", "resume", "reponse"],
