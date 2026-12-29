@@ -45,6 +45,10 @@ export function lireDeroule(t: string): Bloc[] {
   return l;
 }
 
+// L'IA répète parfois le déroulé dans les consignes, avec des durées qui ne collent pas. Il est déjà affiché : ces phrases sont retirées, sauf si elles disent autre chose (watts, cadence, pente, allure…).
+export const sansDeroule = (t: string) => t.trim().split(/(?<=[.!?;])\s+/).filter((p) =>
+  !(/\d\s*(?:min|mn|s\b|x|×|h\b)/i.test(p) && /\bz(?:one)?\s?[1-7]|échauffement|retour au calme|récup/i.test(p)) || /\d\s*w\b|watt|tr\/min|rpm|cadence|%|pente|côte|montée|allure|\/km|sensation|assis|danseuse|souple/i.test(p)).join(" ");
+
 export function seanceTexte(s: Seance & { origine?: string }, max = 260) {
   const min = s.blocs?.reduce((a, b) => a + b.min, 0);
   return `${s.d} (${jourLong(s.d)}) ${s.sport} : ${s.titre}${s.origine === "coach" || s.origine === "nolio" ? " (donnée par son coach)" : ""}${s.detail && max ? ` — ${coupe(s.detail.replace(/\s*\n\s*/g, " / "), max)}` : ""}${min ? ` ; ${duree(min * 60)}, déroulé ${versDeroule(s.blocs!)}` : ""}`;
@@ -210,7 +214,7 @@ export function verifierSeances(x: unknown, corriger = false): Seance[] {
     // L'IA additionne parfois les efforts en plus de la durée voulue.
     const total = blocs?.reduce((a, b) => a + b.min, 0), voulue = Number(s.duree_min);
     if (!corriger && total && voulue > 0 && Math.abs(total - voulue) > Math.max(2, voulue * 0.04)) throw faux(`le déroulé fait ${total} min au lieu de ${voulue} min. Ajuste la partie facile pour arriver à ${voulue} min, efforts compris`);
-    return { d: s.d, sport: s.sport, titre: s.titre.trim(), detail: (s.detail ?? "").trim(), blocs };
+    return { d: s.d, sport: s.sport, titre: s.titre.trim(), detail: blocs ? sansDeroule(s.detail ?? "") : (s.detail ?? "").trim(), blocs };
   }).filter((s) => s !== null).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
   if (!bonnes.length) throw new Error("aucune séance à venir");
   return bonnes;
