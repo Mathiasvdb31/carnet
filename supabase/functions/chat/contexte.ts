@@ -2,15 +2,13 @@
 // d'un de ses athlètes. Toujours lues avec la session de la personne connectée. Ni fréquence cardiaque ni poids.
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
-export type Bloc = { min: number; z: number };
-export type Seance = { d: string; sport: string; titre: string; detail: string; blocs: Bloc[] | null };
+import { aujourdhui, JOURS, jourLong, lundiDe, plus } from "./dates.ts";
+import { allure, type Bloc, construire, effort, estDure, MODELES, NIVEAUX, type Niveau, reperesCourse, total, zoneVelo } from "./seances.ts";
+import type { Athlete, Seance } from "./semaines.ts";
+export type { Bloc, Seance };
 export const SPORTS = ["Vélo", "Course", "Natation", "Marche", "Musculation", "Repos", "Autre"];
 
-const JOURS = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
 const BORNES = [0.55, 0.75, 0.9, 1.05, 1.2, 1.5];
-const jourLong = (d: string) => new Date(d + "T12:00Z").toLocaleDateString("fr-BE", { weekday: "long", timeZone: "UTC" });
-export const aujourdhui = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Brussels" });
-const plus = (d: string, n: number) => new Date(Date.parse(d + "T12:00Z") + n * 864e5).toISOString().slice(0, 10);
 const duree = (s: number) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
 const court = (s: number) => s < 60 ? `${s} s` : duree(s);
 
@@ -21,7 +19,7 @@ const coupe = (t: string, n: number) => t.length > n ? t.slice(0, n) + " […]" 
 
 // Déroulé en une ligne, « 15Z2 5x(3Z5 2Z1) 10Z1 » : plus court et plus sûr à écrire qu'une liste d'intervalles.
 export function versDeroule(b: Bloc[]): string {
-  const l: string[] = [], u = (x: Bloc) => `${x.min}Z${x.z}`, eg = (i: number, j: number) => b[i] && b[j] && u(b[i]) === u(b[j]);
+  const l: string[] = [], u = (x: Bloc) => `${x.min}Z${x.z}${x.p ? "@" + Math.round(x.p * 100) : ""}`, eg = (i: number, j: number) => b[i] && b[j] && u(b[i]) === u(b[j]);
   for (let i = 0; i < b.length;) {
     let n = 1;
     if (b[i + 1]) while (eg(i, i + 2 * n) && eg(i + 1, i + 1 + 2 * n)) n++;
@@ -30,14 +28,17 @@ export function versDeroule(b: Bloc[]): string {
   }
   return l.join(" ");
 }
-export function lireDeroule(t: string): Bloc[] {
+// « 20Z4 », « 20Z4@98 » (98 % du seuil) ou « 20@250W » (watts dictés, vélo seulement).
+export function lireDeroule(t: string, ftp: number | null = null): Bloc[] {
   // Virgule décimale (« 1,5Z5 ») ou simple séparateur (« 15Z2,10Z1 »).
   const s = t.replace(/(?<![Zz\d.])(\d+),(\d+)\s*(?=[Zz])/g, "$1.$2").replace(/[×*]/g, "x").replace(/(\d)\s*(?:minutes?|min|mn|['’′])/gi, "$1").trim();
-  const re = /\s*(?:(\d+)\s*x\s*\(([^()]*)\)|(?:(\d+)\s*x\s*)?(\d+(?:\.\d+)?)\s*(?:en\s*)?Z([1-7]))[\s,;+/-]*/iy, l: Bloc[] = [];
+  const re = /\s*(?:(\d+)\s*x\s*\(([^()]*)\)|(?:(\d+)\s*x\s*)?(\d+(?:\.\d+)?)\s*(?:(?:en\s*)?Z([1-7])\s*(?:@\s*(\d{2,3})\s*(W|%)?)?|@\s*(\d{2,4})\s*W))[\s,;+/-]*/iy, l: Bloc[] = [];
   while (re.lastIndex < s.length) {
     const i = re.lastIndex, m = re.exec(s);
     if (!m) throw new Error(`déroulé illisible à « ${s.slice(i, i + 20)} », attendu par exemple 15Z2 5x(3Z5 2Z1) 10Z1`);
-    const n = Number(m[1] ?? m[3] ?? 1), x = m[2] !== undefined ? lireDeroule(m[2]) : [{ min: Number(m[4]), z: Number(m[5]) }];
+    const n = Number(m[1] ?? m[3] ?? 1), w = m[8] ?? (/w/i.test(m[7] ?? "") ? m[6] : undefined);
+    if (w && !ftp) throw new Error("watts sans FTP connue : écris les zones, par exemple 20Z4");
+    const p = w ? Number(w) / ftp! : m[6] ? Number(m[6]) / 100 : undefined, x: Bloc[] = m[2] !== undefined ? lireDeroule(m[2], ftp) : [{ min: Number(m[4]), z: w ? zoneVelo(p!) : Number(m[5]), ...(p && p >= 0.3 && p <= 3 ? { p: +p.toFixed(3) } : {}) }];
     if (n < 1 || l.length + n * x.length > 80) throw new Error("80 blocs au maximum");
     for (let k = 0; k < n; k++) l.push(...x.map((b) => ({ ...b })));
   }
@@ -58,6 +59,8 @@ Ensuite le vrai test : 20 min à fond, le plus régulier possible. Pars un peu e
 Après, note ici ta puissance moyenne des 20 min : Carnet calcule ta FTP et tes zones.
 Douleur ou malaise : tu arrêtes.` };
 
+// Pour préparer un plan : l'essentiel en une ligne courte.
+const seanceCourte = (s: Seance & { origine?: string }) => `${s.d} (${jourLong(s.d).slice(0, 3)}) ${s.sport} : ${s.titre}${s.blocs ? `, ${Math.round(total(s.blocs))} min` : ""}${estDure(s) ? ", DUR" : ""}${s.modele ? ` [${s.modele}]` : ""}${s.origine === "nolio" ? " (d'un autre coach)" : s.origine === "moi" || s.origine === "chat" ? " (ajoutée par l'athlète)" : ""}`;
 export function seanceTexte(s: Seance & { origine?: string }, max = 260) {
   const min = s.blocs?.reduce((a, b) => a + b.min, 0);
   return `${s.d} (${jourLong(s.d)}) ${s.sport} : ${s.titre}${s.origine === "coach" || s.origine === "nolio" ? " (donnée par son coach)" : ""}${s.detail && max ? ` — ${coupe(s.detail.replace(/\s*\n\s*/g, " / "), max)}` : ""}${min ? ` ; ${duree(min * 60)}, déroulé ${versDeroule(s.blocs!)}` : ""}`;
@@ -100,7 +103,34 @@ export async function sortieDetail(sb: SupabaseClient, id: string): Promise<stri
 }
 
 // moyenne : secondes par semaine sur 4 semaines ; longues : plus longue sortie récente par sport.
-export type Lu = { texte: string; suivi: boolean; dispos: Map<string, number>; moyenne: number; longues: Map<string, number>; douleur: boolean; ftp: number | null; testPrevu: boolean };
+// proposition : celle qui attend encore une réponse ; aNoter : seuils dits au chat mais pas encore dans la fiche.
+export type Lu = Athlete & { texte: string; suivi: boolean; seuil: number | null; proposition: Seance[] | null; aNoter: { ftp: number | null; seuil: number | null } };
+
+// Le niveau sert à doser les séances. Ce que dit le coach passe avant tout, puis l'indice le plus haut.
+export function niveauDe(x: { ftp: number | null; seuil: number | null; infos: Record<string, unknown>; memoire: string[]; moyenne: number }): { niveau: Niveau; pourquoi: string } {
+  const dit = [...x.memoire].reverse().map((m) => /niveau\s*:\s*(débutant|régulier|entraîné|haut niveau)/i.exec(m)?.[1].toLowerCase()).find(Boolean);
+  if (dit) return { niveau: NIVEAUX.indexOf(dit) + 1 as Niveau, pourquoi: "dit par le coach" };
+  const t = [x.infos.experience, x.infos.objectif, ...x.memoire].filter(Boolean).join(" ; "), i: [Niveau, string][] = [];
+  if (/haut niveau|[ée]lite|\bpro\b|professionnel|championnat|tr[èe]s fort|semi-pro/i.test(t)) i.push([4, "décrit comme très fort"]);
+  else if (/\bfort(e)?\b|confirm[ée]|comp[ée]tit|exp[ée]riment|bon niveau|entra[îi]n[ée]e?\b/i.test(t)) i.push([3, "décrit comme confirmé"]);
+  const m = /marathon[^.;]{0,20}?(\d)\s?h\s?(\d\d)?|(\d)\s?h\s?(\d\d)?[^.;]{0,14}marathon/i.exec(t.replace(/semi.?marathon/gi, "semi"));
+  if (m) { const min = Number(m[1] ?? m[3]) * 60 + Number(m[2] ?? m[4] ?? 0); if (min >= 120) i.push([min <= 170 ? 4 : min <= 200 ? 3 : min <= 240 ? 2 : 1, `marathon en ${allure(min).replace(":", " h ")}`]); }
+  if (x.seuil) i.push([x.seuil <= 215 ? 4 : x.seuil <= 255 ? 3 : x.seuil <= 310 ? 2 : 1, `seuil à ${allure(x.seuil)} par km`]);
+  if (x.ftp) i.push([x.ftp >= 310 ? 4 : x.ftp >= 240 ? 3 : x.ftp >= 170 ? 2 : 1, `FTP ${x.ftp} W`]);
+  const h = heuresDe(x.infos.heures), v = x.moyenne > 1800 ? x.moyenne / 3600 : null;
+  if (v) i.push([v >= 11 ? 4 : v >= 6.5 ? 3 : v >= 3 ? 2 : 1, `${Math.round(v)} h par semaine en moyenne`]);
+  else if (h) i.push([h >= 13 ? 4 : h >= 8 ? 3 : h >= 4 ? 2 : 1, `${h} h par semaine`]);
+  if (!i.length || /d[ée]butant|jamais (couru|roul)|reprise|reprend/i.test(t) && !i.some(([n]) => n > 2)) return { niveau: i.length || /d[ée]butant|reprise|reprend/i.test(t) ? 1 : 2, pourquoi: i.length ? "débute ou reprend" : "" };
+  // Le meilleur indice, retenu entièrement s'il n'est pas seul de son avis.
+  i.sort((a, b) => b[0] - a[0]);
+  const niveau = (i.length > 1 && i[0][0] - i[1][0] > 1 ? i[0][0] - 1 : i[0][0]) as Niveau;
+  return { niveau, pourquoi: i.filter(([n]) => n >= niveau).slice(0, 2).map(([, q]) => q).join(", ") };
+}
+export const heuresDe = (t: unknown): number | null => {
+  const l = [...String(t ?? "").replace(/,/g, ".").matchAll(/(\d+(?:\.\d+)?)/g)].map((m) => Number(m[1])).slice(0, /\d\s*(h\s*)?(-|à|a)\s*\d/.test(String(t)) ? 2 : 1).filter((h) => h > 0 && h <= 35);
+  return l.length ? l.reduce((a, b) => a + b, 0) / l.length : null;
+};
+export const lireAllure = (t: unknown): number | null => { const m = /(\d)\s?[:'’′.,h]\s?(\d\d)/.exec(String(t ?? "")), s = m ? Number(m[1]) * 60 + Number(m[2]) : 0; return m && Number(m[2]) < 60 && s >= 150 && s <= 540 ? s : null; };
 
 export async function donnees(sb: SupabaseClient, conversation: string | null, athlete: string | null = null): Promise<Lu | null> {
   const auj = aujourdhui(), lire = (t: string, c: string) => athlete ? sb.rpc("athlete_" + t, { p: athlete }).select(c) : sb.from(t).select(c);
@@ -108,7 +138,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
     athlete ? sb.rpc("athlete_fiche", { p: athlete }).maybeSingle() : sb.from("sportifs").select("prenom,ftp,ftp_le,contenu,infos,memoire,coach_id").maybeSingle(),
     lire("sorties", "d,debut,sport,source,km,duree_s,deplus,w_moy,w_norm,note,tss:detail->tss,np:detail->np").eq("cachee", false)
       .gte("d", plus(auj, -56)).order("d", { ascending: false }).order("debut", { ascending: false }).limit(200),
-    lire("prevues", "id,d,sport,titre,detail,blocs,origine").eq("masquee", false).gte("d", plus(auj, -7)).lte("d", plus(auj, athlete ? 42 : 21)).order("d").order("id"),
+    lire("prevues", "id,d,sport,titre,detail,blocs,origine").eq("masquee", false).gte("d", plus(auj, athlete ? -21 : -7)).lte("d", plus(auj, athlete ? 42 : 21)).order("d").order("id"),
     conversation
       ? sb.from("messages").select("proposition,acceptee").eq("conversation_id", conversation).not("proposition", "is", null).order("id", { ascending: false }).limit(1)
       : Promise.resolve({ data: [], error: null }),
@@ -122,7 +152,12 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   if (!fiche.data) return null;
   const estSuivi = !athlete && !!fiche.data.coach_id;
   const libre = new Map<string, number>((dispos.data as { d: string; minutes: number }[]).map((x) => [x.d, x.minutes]));
-  const f = fiche.data.ftp, c = fiche.data.contenu ?? {}, l: string[] = [`Aujourd'hui : ${jourLong(auj)} ${auj}. Demain : ${jourLong(plus(auj, 1))} ${plus(auj, 1)}`];
+  const infos = fiche.data.infos ?? {}, memoire = ((athlete ? suivi.data?.memoire : fiche.data.memoire) ?? []) as string[];
+  // Une FTP ou une allure dite au chat vaut tant que la fiche est vide.
+  const ditFtp = athlete && !fiche.data.ftp ? [...memoire].reverse().map((x) => Number(/ftp\D{0,15}(\d{2,3})\s*w/i.exec(x)?.[1])).find((w) => w >= 50 && w <= 700) ?? null : null;
+  const ditSeuil = athlete && !infos.seuil_course ? [...memoire].reverse().map((x) => /seuil/i.test(x) && /course|\/\s?km|à pied/i.test(x) ? lireAllure(x) : null).find(Boolean) ?? null : null;
+  const seuil: number | null = Number(infos.seuil_course) || ditSeuil;
+  const f: number | null = fiche.data.ftp ?? ditFtp, c = fiche.data.contenu ?? {}, l: string[] = [`Aujourd'hui : ${jourLong(auj)} ${auj}. Demain : ${jourLong(plus(auj, 1))} ${plus(auj, 1)}`];
   if (athlete || estSuivi) l.push(`${athlete ? "Athlète" : "Prénom de la personne"} : ${fiche.data.prenom ?? "sans prénom"}`);
   // Les IA se trompent souvent de jour de la semaine : on leur donne le calendrier.
   const lundi1 = plus(auj, 7 - (new Date(auj + "T12:00Z").getUTCDay() + 6) % 7);
@@ -140,15 +175,16 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   const reg = regl.data?.reglages ?? {};
   if (typeof reg.consignes === "string" && reg.consignes.trim()) l.push("\nConsignes données par la personne qui te parle, à suivre tant qu'elles ne contredisent pas tes règles : " + coupe(reg.consignes, 600));
   if (reg.unites === "imperial") l.push("Donne-lui les distances en miles et les dénivelés en pieds.");
-  const i = fiche.data.infos ?? {};
+  if (seuil) l.push(`Allure au seuil en course : ${allure(seuil)} par km. Repères : ${reperesCourse(seuil)}.`);
+  const i = infos;
   const dit = [["Objectif", i.objectif], ["Temps disponible", i.heures], ["Expérience", i.experience], ["Contraintes et blessures", i.contraintes]].filter(([, v]) => v).map(([k, v]) => `- ${k} : ${coupe(String(v), 400)}`);
   // Les faits les plus récents d'abord, dans la place disponible.
   let place = 1400;
-  const retenus = [...((athlete ? suivi.data?.memoire : fiche.data.memoire) ?? []) as string[]].reverse().filter((x) => (place -= x.length) > 0).reverse();
-  l.push((athlete ? "\nSon profil, et ce que le coach t'a dit (à respecter dans chaque plan) :\n" : "\nCe que la personne a dit d'elle (à respecter dans chaque plan) :\n") + ([...dit, ...retenus.map((x) => `- ${x}`)].join("\n") || (athlete ? (libre.size ? "Rien : son objectif est INCONNU. Si le coach demande un plan complet, réponds seulement par cette question, en une phrase." : "Rien : son objectif et ses jours disponibles sont INCONNUS. Si le coach demande un plan complet, réponds seulement par ces deux questions, en deux phrases.") : "Rien pour le moment.")));
+  const retenus = [...memoire].reverse().filter((x) => (place -= x.length) > 0).reverse();
+  l.push((athlete ? "\nSon profil, et ce que le coach t'a dit (à respecter dans chaque plan) :\n" : "\nCe que la personne a dit d'elle (à respecter dans chaque plan) :\n") + ([...dit, ...retenus.map((x) => `- ${x}`)].join("\n") || (athlete ? (libre.size ? "Rien : son objectif est INCONNU." : "Rien : son objectif et ses jours disponibles sont INCONNUS.") : "Rien pour le moment.")));
   if (!athlete && (fiche.data.coach_id || prevues.data.some((s) => s.origine === "nolio"))) l.push("Elle a un coach, qui voit son plan et ses sorties.");
   if (athlete || estSuivi) l.push((athlete ? "\nRetours de l'athlète, résumés pour le coach :\n" : "\nDéjà transmis à son coach :\n") + (retours.data.map((r) => `- ${r.d} (${jourLong(r.d)}) ${r.ressenti} : ${coupe(r.texte, 300)}`).join("\n") || "Rien."));
-  l.push("\nPlan (séances prévues) :\n" + ((prevues.data as Seance[]).map((s) => "- " + seanceTexte(s, !athlete ? 260 : s.d < auj || s.d > plus(auj, 10) ? 0 : 120)).join("\n") || "Rien de prévu."));
+  l.push("\nPlan (séances prévues) :\n" + ((prevues.data as Seance[]).filter((s) => s.d >= plus(auj, -7)).map((s) => "- " + (athlete ? seanceCourte(s) : seanceTexte(s, 260))).join("\n") || "Rien de prévu."));
 
   // Les IA se trompent aussi de « prochaine séance » : on la leur donne.
   if (!athlete) {
@@ -174,34 +210,58 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   const recentes = liste.filter((r) => r.d >= plus(auj, -28)).slice(0, athlete ? 18 : 25);
   l.push("\nSorties des 4 dernières semaines :\n" + (recentes.map((r) => "- " + sortieLigne(r)).join("\n") || "Aucune sortie enregistrée."));
 
-  if (props.data?.length) l.push("\nDernière proposition affichée dans cette conversation :\n" + props.data.map((p) => p.acceptee ? "- acceptée : elle est dans le plan" : "- pas acceptée : " + (p.proposition as Seance[]).map((s) => seanceTexte(s)).join(" | ")).join("\n"));
-  return { texte: l.join("\n"), suivi: estSuivi, dispos: libre, moyenne: quatre, longues, douleur, ftp: f ?? null, testPrevu: !!testPrevu };
+  if (props.data?.length) l.push("\nDernière proposition affichée dans cette conversation :\n" + props.data.map((p) => p.acceptee ? "- acceptée : elle est dans le plan" : "- pas acceptée : " + ((p.proposition as Seance[]).length > 4 || athlete ? "\n" + (p.proposition as Seance[]).map((s) => "  - " + seanceCourte(s)).join("\n") : (p.proposition as Seance[]).map((s) => seanceTexte(s)).join(" | "))).join("\n"));
+  const { niveau, pourquoi } = niveauDe({ ftp: f, seuil, infos, memoire, moyenne: quatre });
+  if (!estSuivi) l.splice(1, 0, `Niveau pour doser les séances : ${niveau} sur 4, « ${NIVEAUX[niveau - 1]} »${pourquoi ? ` (${pourquoi})` : " (supposé, faute d'indices)"}`);
+  // Progression : les semaines déjà faites avec une séance dure, corrigées par le dernier ressenti.
+  const faites = new Set((prevues.data as Seance[]).filter((s) => s.d < lundi0 && estDure(s)).map((s) => lundiDe(s.d))).size, avis = (retours.data as { d: string; ressenti: string }[]).find((r) => r.d >= plus(auj, -12) && /trop|fatigue/.test(r.ressenti))?.ressenti;
+  const pas = avis === "trop facile" ? 2 : avis ? 0 : Math.min(2, faites), aVenir = (prevues.data as Seance[]).filter((s) => s.d >= plus(auj, -2)), attend = props.data?.[0];
+  const objectif = [infos.objectif, ...memoire.filter((x) => /objectif|vise|marathon|course|cyclo|triathlon/i.test(x)), ...(c.objectifs ? [JSON.stringify(c.objectifs).slice(0, 2000)] : [])].filter(Boolean).join(" ; ");
+  return {
+    texte: l.join("\n"), suivi: estSuivi, dispos: libre, moyenne: quatre, longues, douleur, ftp: f ?? null, seuil, testPrevu: !!testPrevu, niveau, pourquoi, pas, objectif,
+    heuresDites: heuresDe(infos.heures), prevues: aVenir, proposition: attend && !attend.acceptee ? attend.proposition as Seance[] : null, aNoter: { ftp: ditFtp, seuil: ditSeuil },
+  };
 }
 
-// Ce qu'un coach relirait à deux fois : hors disponibilités, volume ou séance qui montent trop vite, intensité malgré une douleur.
+// Ce qu'un coach relirait à deux fois : jours durs collés (plan déjà prévu compris), séance trop légère pour le niveau,
+// hors disponibilités, volume ou séance qui montent trop vite, intensité malgré une douleur.
 export function aRevoir(l: Seance[], lu: Lu, aujourdhuiVoulu = true): string[] {
-  const min = (s: Seance) => s.blocs?.reduce((a, b) => a + b.min, 0) ?? 0, nom = (s: Seance) => `${s.titre} le ${jourLong(s.d)} ${s.d}`, r: string[] = [], sem = new Map<string, number>(), dures = new Map<string, string[]>();
+  const nom = (s: Seance) => `${s.titre} le ${jourLong(s.d)} ${s.d}`, r: string[] = [], sem = new Map<string, number>(), pris = new Set(l.map((s) => s.d));
   for (const s of l) {
-    const m = lu.dispos.get(s.d), t = min(s), longue = (lu.longues.get(s.sport) ?? 0) / 60, lundi = plus(s.d, -((new Date(s.d + "T12:00Z").getUTCDay() + 6) % 7));
+    const m = lu.dispos.get(s.d), t = total(s.blocs), longue = (lu.longues.get(s.sport) ?? 0) / 60, lundi = lundiDe(s.d);
     if (s.sport === "Repos") continue;
     sem.set(lundi, (sem.get(lundi) ?? 0) + t);
     if (!aujourdhuiVoulu && s.d === aujourdhui()) r.push(`${nom(s)} : c'est aujourd'hui, commence demain au plus tôt`);
-    if ((s.blocs ?? []).reduce((a, b) => a + (b.z >= 4 ? b.min : 0), 0) >= 8) dures.set(lundi, [...(dures.get(lundi) ?? []), s.d]);
     if (m !== undefined && (m === 0 || t > m * 1.05)) r.push(`${nom(s)} : disponibilité ce jour-là, ${dispoTexte(m)}`);
     if (longue && !estTest(s) && t > Math.max(longue * 1.25, longue + 15, 45)) r.push(`${nom(s)} : ${duree(t * 60)}, alors que sa plus longue sortie récente en ${s.sport} fait ${duree(longue * 60)}`);
-    if (lu.douleur && s.sport === "Course" && s.blocs?.some((b) => b.z >= 4)) r.push(`${nom(s)} : intensité en course alors qu'une douleur est notée`);
+    if (lu.douleur && s.sport === "Course" && estDure(s)) r.push(`${nom(s)} : intensité en course alors qu'une douleur est notée`);
+    // Une séance écrite à la main bien plus légère que la dose de son niveau.
+    const k = !s.modele && !estTest(s) && (s.sport === "Vélo" || s.sport === "Course") ? (/vo2|pma/i.test(s.titre) ? "vo2_long" : /seuil/i.test(s.titre) ? "seuil" : null) : null;
+    if (k) {
+      const x = `${s.sport === "Vélo" ? "velo" : "course"}_${k}`, voulu = effort(construire(x, { n: lu.niveau, s: lu.pas, D: t || null, ht: false }).blocs);
+      if (effort(s.blocs) < voulu * 0.7) r.push(`${nom(s)} : trop léger pour son niveau (${effort(s.blocs)} min d'effort, environ ${Math.round(voulu)} attendues) ; mets « modele » ${x} et laisse « deroule » vide`);
+    }
   }
-  for (const [d, j] of dures) if (new Set(j).size > 2) r.push(`semaine du ${d} : ${new Set(j).size} jours durs, deux au plus`);
-  const durs = new Set([...dures.values()].flat());
-  for (const d of durs) if (durs.has(plus(d, 1))) r.push(`${d} et ${plus(d, 1)} : deux jours durs de suite`);
+  // Un jour dur : une séance de la proposition, ou une séance déjà prévue un jour que la proposition ne touche pas.
+  const durs = new Map<string, string>();
+  for (const s of lu.prevues) if (!pris.has(s.d) && estDure(s)) durs.set(s.d, `${s.titre}, déjà au plan`);
+  for (const s of l) if (estDure(s) || estTest(s)) durs.set(s.d, s.titre);
+  const parSem = new Map<string, number>(), max = lu.niveau > 3 ? 3 : 2;
+  for (const d of [...durs.keys()].sort()) {
+    const e = plus(d, 1);
+    parSem.set(lundiDe(d), (parSem.get(lundiDe(d)) ?? 0) + 1);
+    if (durs.has(e) && (pris.has(d) || pris.has(e))) r.push(`deux jours durs de suite : ${jourLong(d)} ${d} (${durs.get(d)}) puis ${jourLong(e)} ${e} (${durs.get(e)}). Mets du facile l'un des deux jours, ou écarte-les d'au moins 48 h`);
+  }
+  for (const [d, k] of parSem) if (k > max && l.some((s) => lundiDe(s.d) === d)) r.push(`semaine du ${d} : ${k} jours durs, ${max} au plus`);
   if (lu.moyenne > 3600) for (const [d, t] of sem) if (t * 60 > lu.moyenne * 1.25) r.push(`semaine du ${d} : ${duree(t * 60)} au total pour ${duree(lu.moyenne)} par semaine en moyenne`);
   return r;
 }
 
 // « corriger » : dernier essai, on répare ce qui peut l'être au lieu de refuser.
-export function verifierSeances(x: unknown, corriger = false): Seance[] {
+// Une séance du catalogue (« modele ») est construite ici, à la dose du niveau.
+export function verifierSeances(x: unknown, corriger = false, lu: { niveau: Niveau; pas: number; ftp: number | null } = { niveau: 2, pas: 0, ftp: null }): Seance[] {
   const l = (x as { seances?: unknown })?.seances, auj = aujourdhui();
-  if (!Array.isArray(l) || !l.length || l.length > 40) throw new Error("« seances » doit contenir de 1 à 40 séances");
+  if (!Array.isArray(l) || !l.length || l.length > 60) throw new Error("« seances » doit contenir de 1 à 60 séances");
   const bonnes = l.map((s, i) => {
     const faux = (m: string) => new Error(`séance ${i + 1} : ${m}`);
     if (typeof s?.d !== "string" || !/^\d{4}-\d\d-\d\d$/.test(s.d) || isNaN(Date.parse(s.d)) || new Date(s.d + "T12:00Z").toISOString().slice(0, 10) !== s.d) throw faux("date invalide, attendu AAAA-MM-JJ");
@@ -212,26 +272,32 @@ export function verifierSeances(x: unknown, corriger = false): Seance[] {
     if (s.d < auj || s.d > plus(auj, 200)) throw faux(`la date doit être entre ${auj} et ${plus(auj, 200)}`);
     const jour = jourLong(s.d);
     if (voulu >= 0 && !jour.startsWith(JOURS[voulu])) throw faux(`le ${s.d} est un ${jour}, pas un ${s.jour.trim().slice(0, 12)}. Choisis la bonne date dans le calendrier`);
+    const modele = typeof s.modele === "string" && MODELES[s.modele] ? s.modele as string : null, faite = modele && Array.isArray(s.blocs);
+    if (modele && !faite) {
+      const D = Number(s.duree_min) || 0, ht = MODELES[modele].sport === "Vélo" && (s.ht === true || /\bht\b|home.?trainer/i.test(`${s.titre ?? ""} ${s.detail ?? ""}`));
+      Object.assign(s, construire(modele, { n: lu.niveau, s: lu.pas, D: D >= 15 ? D : null, ht }), { sport: MODELES[modele].sport, deroule: "" });
+    }
     if (!SPORTS.includes(s.sport)) throw faux("sport inconnu");
+    if (s.sport === "Repos" && !s.titre) s.titre = "Repos";
     if (typeof s.titre !== "string" || !s.titre.trim() || s.titre.length > 120) throw faux("titre de 1 à 120 caractères");
     if (s.detail != null && (typeof s.detail !== "string" || s.detail.length > 1000)) throw faux("détail trop long");
     if (estTest(s)) Object.assign(s, TEST, { titre: /\bht\b|trainer/i.test(s.titre) ? "Test FTP HT" : "Test FTP", blocs: undefined });
     let blocs: Bloc[] | null = null;
     if (typeof s.deroule === "string" && s.deroule.trim()) {
-      try { s.blocs = lireDeroule(s.deroule); } catch (e) { if (!corriger) throw faux((e as Error).message); }
+      try { s.blocs = lireDeroule(s.deroule, s.sport === "Vélo" ? lu.ftp : null); } catch (e) { if (!corriger) throw faux((e as Error).message); }
     }
     const bon = (b: Bloc) => typeof b?.min === "number" && b.min > 0 && b.min <= 600 && Number.isInteger(b.z) && b.z >= 1 && b.z <= 7;
     if (Array.isArray(s.blocs) && s.blocs.length && !(corriger && !s.blocs.every(bon))) {
       if (s.blocs.length > 80) throw faux("80 blocs au maximum");
       blocs = s.blocs.map((b: Bloc) => {
         if (!bon(b)) throw faux("bloc invalide (min > 0, z de 1 à 7)");
-        return { min: b.min, z: b.z };
+        return b.p && b.p >= 0.3 && b.p <= 3 ? { min: b.min, z: b.z, p: b.p } : { min: b.min, z: b.z };
       });
     }
     // L'IA additionne parfois les efforts en plus de la durée voulue.
-    const total = blocs?.reduce((a, b) => a + b.min, 0), voulue = Number(s.duree_min);
-    if (!corriger && total && voulue > 0 && Math.abs(total - voulue) > Math.max(2, voulue * 0.04)) throw faux(`le déroulé fait ${total} min au lieu de ${voulue} min. Ajuste la partie facile pour arriver à ${voulue} min, efforts compris`);
-    return { d: s.d, sport: s.sport, titre: s.titre.trim(), detail: blocs && !estTest(s) ? sansDeroule(s.detail ?? "") : (s.detail ?? "").trim(), blocs };
+    const fait = total(blocs), voulue = modele ? 0 : Number(s.duree_min);
+    if (!corriger && fait && voulue > 0 && Math.abs(fait - voulue) > Math.max(2, voulue * 0.04)) throw faux(`le déroulé fait ${fait} min au lieu de ${voulue} min. Ajuste la partie facile pour arriver à ${voulue} min, efforts compris`);
+    return { d: s.d, sport: s.sport, titre: s.titre.trim(), detail: blocs && !modele && !estTest(s) ? sansDeroule(s.detail ?? "") : (s.detail ?? "").trim(), blocs, ...(modele ? { modele } : {}) };
   }).filter((s) => s !== null).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
   if (!bonnes.length) throw new Error("aucune séance à venir");
   return bonnes;

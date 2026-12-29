@@ -89,7 +89,7 @@ export async function demander(cle: string, messages: Message[], outils: Outil[]
     for (const extra of essais) {
       try {
         const x = await flux(cle, {
-          model, messages, max_completion_tokens: plan ? 3500 : 2500, temperature: plan ? 0.2 : 0.4, ...extra,
+          model, messages, max_completion_tokens: plan ? 2800 : 2500, temperature: plan ? 0.2 : 0.4, ...extra,
           tools: outils.map((f) => ({ type: "function", function: f })), tool_choice: "auto",
         }, dire);
         if (!x.texte && !x.appels.length) throw new IaErreur(502, "réponse vide");
