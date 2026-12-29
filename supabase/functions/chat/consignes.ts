@@ -94,7 +94,7 @@ const seances = {
       jour: { type: "string", enum: ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"], description: "Jour de la semaine de cette date, lu dans le calendrier" },
       sport: { type: "string", enum: SPORTS },
       titre: { type: "string", description: "Titre court, par exemple « Endurance facile 1 h »" },
-      detail: { type: "string", description: "Consignes en 200 caractères au plus : watts ou allure visés, récupérations, sensations" },
+      detail: { type: "string", description: "Consignes en 200 caractères au plus, sans répéter le déroulé, déjà affiché avec ses watts : terrain ou pente, cadence, allure, sensation à chercher. Exemple : « Montée régulière à 5-7 %, assis, 65-75 tr/min. Le dernier effort doit rester aussi propre que le premier. »" },
       duree_min: { type: "number", description: "Durée totale de la séance en minutes, efforts et récupérations compris. 0 pour un repos" },
       deroule: { type: "string", description: "Tout le déroulé dans l'ordre, en minutes et zones de 1 à 7. Le total doit faire duree_min : les efforts sont compris dedans. Exemples : 1 h facile = « 60Z2 » ; 50 min avec 5 fois 3 min = « 15Z2 5x(3Z5 2Z1) 10Z1 » ; 2 h avec 2 fois 20 min au seuil = « 30Z2 2x(20Z4 5Z1) 40Z2 ». 30 secondes = 0.5. Vide pour un repos ou de la musculation." },
     },

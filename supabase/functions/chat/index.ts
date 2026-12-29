@@ -181,7 +181,7 @@ Deno.serve(async (req) => {
           }
           if (a.nom !== "proposer_plan" || role === "suivi") throw new Error("outil inconnu");
           const x = JSON.parse(a.arguments);
-          const l = verifierSeances(x, tour === 2), doutes = role === "coach" ? aRevoir(l, lu!) : [];
+          const l = verifierSeances(x, tour === 2), doutes = role === "coach" ? aRevoir(l, lu!, /aujourd|ce (soir|midi|matin)|tantôt|maintenant/i.test(texte)) : [];
           // Signalé une seule fois : le coach a le droit d'en décider autrement.
           if (doutes.length && !revu && tour < 2) {
             revu = true;

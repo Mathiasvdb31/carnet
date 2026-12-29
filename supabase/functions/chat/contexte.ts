@@ -159,16 +159,21 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
 }
 
 // Ce qu'un coach relirait à deux fois : hors disponibilités, volume ou séance qui montent trop vite, intensité malgré une douleur.
-export function aRevoir(l: Seance[], lu: Lu): string[] {
-  const min = (s: Seance) => s.blocs?.reduce((a, b) => a + b.min, 0) ?? 0, nom = (s: Seance) => `${s.titre} le ${jourLong(s.d)} ${s.d}`, r: string[] = [], sem = new Map<string, number>();
+export function aRevoir(l: Seance[], lu: Lu, aujourdhuiVoulu = true): string[] {
+  const min = (s: Seance) => s.blocs?.reduce((a, b) => a + b.min, 0) ?? 0, nom = (s: Seance) => `${s.titre} le ${jourLong(s.d)} ${s.d}`, r: string[] = [], sem = new Map<string, number>(), dures = new Map<string, string[]>();
   for (const s of l) {
     const m = lu.dispos.get(s.d), t = min(s), longue = (lu.longues.get(s.sport) ?? 0) / 60, lundi = plus(s.d, -((new Date(s.d + "T12:00Z").getUTCDay() + 6) % 7));
     if (s.sport === "Repos") continue;
     sem.set(lundi, (sem.get(lundi) ?? 0) + t);
+    if (!aujourdhuiVoulu && s.d === aujourdhui()) r.push(`${nom(s)} : c'est aujourd'hui, commence demain au plus tôt`);
+    if ((s.blocs ?? []).reduce((a, b) => a + (b.z >= 4 ? b.min : 0), 0) >= 8) dures.set(lundi, [...(dures.get(lundi) ?? []), s.d]);
     if (m !== undefined && (m === 0 || t > m * 1.05)) r.push(`${nom(s)} : disponibilité ce jour-là, ${dispoTexte(m)}`);
     if (longue && t > Math.max(longue * 1.25, longue + 15, 45)) r.push(`${nom(s)} : ${duree(t * 60)}, alors que sa plus longue sortie récente en ${s.sport} fait ${duree(longue * 60)}`);
     if (lu.douleur && s.sport === "Course" && s.blocs?.some((b) => b.z >= 4)) r.push(`${nom(s)} : intensité en course alors qu'une douleur est notée`);
   }
+  for (const [d, j] of dures) if (new Set(j).size > 2) r.push(`semaine du ${d} : ${new Set(j).size} jours durs, deux au plus`);
+  const durs = new Set([...dures.values()].flat());
+  for (const d of durs) if (durs.has(plus(d, 1))) r.push(`${d} et ${plus(d, 1)} : deux jours durs de suite`);
   if (lu.moyenne > 3600) for (const [d, t] of sem) if (t * 60 > lu.moyenne * 1.25) r.push(`semaine du ${d} : ${duree(t * 60)} au total pour ${duree(lu.moyenne)} par semaine en moyenne`);
   return r;
 }
