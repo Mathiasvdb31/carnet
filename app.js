@@ -201,7 +201,7 @@ function lecture(a){const l=[];
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v10';let saisie=0,neuve=false;
+const VERSION='carnet-v11';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&!dictee&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;
