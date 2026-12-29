@@ -15,7 +15,14 @@ export function sportDe(...textes: string[]): string {
     if (l.length) return l[0][0];
   }
   // « course » seul : à pied, si rien ne parle de vélo.
-  return textes.some((t) => /\bcourse\b/i.test(t)) ? "Course" : "Autre";
+  if (textes.some((t) => /\bcourse\b/i.test(t))) return "Course";
+  // Garmin ne donne pas le sport : « EF – 10 km » est à pied, « EF – 3h » ou « 80 km » à vélo.
+  for (const t of textes) {
+    const km = t.match(/(\d+(?:[.,]\d+)?)\s*km\b(?!\s*\/\s*h)/i), h = t.match(/(\d{1,2})\s*h\s*(\d{2})?(?!\w)/i), min = t.match(/\b(\d{2,3})\s*min\b/i);
+    if (km) { const n = +km[1].replace(",", "."); if (n <= 30) return "Course"; if (n > 42.2) return "Vélo"; return "Autre"; }
+    if ((h ? +h[1] * 60 + +(h[2] ?? 0) : min ? +min[1] : 0) >= 60) return "Vélo";
+  }
+  return "Autre";
 }
 
 const libre = (s: string) => s.replace(/\\([nN,;\\])/g, (_, c) => /n/i.test(c) ? "\n" : c);

@@ -44,7 +44,10 @@ async function telecharger(x: string): Promise<string> {
 
 const jour = (n: number) => new Date(Date.now() + n * 864e5).toLocaleDateString("sv-SE", { timeZone: "Europe/Brussels" });
 async function lire(user: string, url: string): Promise<number> {
-  const evts = lireIcs(await telecharger(url), source(adresse(url)) === "Garmin").filter((e) => e.d >= jour(-28) && e.d <= jour(400)).slice(0, 1500);
+  const brut = await telecharger(url);
+  // Pour le diagnostic : le nom des champs reçus, jamais leur contenu.
+  console.log("champs", [...new Set([...brut.matchAll(/^([A-Z-]+)(;[A-Z-]+)?[^:\r\n]*:(.?)/gm)].map((m) => m[1] + (m[2] ?? "") + (m[3].trim() ? "" : " (vide)")))].join(" ").slice(0, 900));
+  const evts = lireIcs(brut, source(adresse(url)) === "Garmin").filter((e) => e.d >= jour(-28) && e.d <= jour(400)).slice(0, 1500);
   const { data, error } = await db.rpc("nolio_appliquer", { p_user: user, p_debut: jour(0), p_evts: evts });
   if (error) { console.error("rangement", error.message); throw new Erreur("Les séances n'ont pas pu être rangées."); }
   return data as number;
