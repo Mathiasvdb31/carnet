@@ -130,6 +130,12 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   if (athlete || estSuivi) l.push((athlete ? "\nRetours de l'athlète, résumés pour le coach :\n" : "\nDéjà transmis à son coach :\n") + (retours.data.map((r) => `- ${r.d} (${jourLong(r.d)}) ${r.ressenti} : ${coupe(r.texte, 300)}`).join("\n") || "Rien."));
   l.push("\nPlan (séances prévues) :\n" + ((prevues.data as Seance[]).map((s) => "- " + seanceTexte(s, !athlete ? 260 : s.d < auj || s.d > plus(auj, 10) ? 0 : 120)).join("\n") || "Rien de prévu."));
 
+  // Les IA se trompent aussi de « prochaine séance » : on la leur donne.
+  if (!athlete) {
+    const faits = new Set(sorties.data.map((r) => r.d + r.sport)), p = (prevues.data as Seance[]).find((s) => s.d >= auj && s.sport !== "Repos" && !faits.has(s.d + s.sport));
+    l.push("\nProchaine séance : " + (p ? `${p.d === auj ? "aujourd'hui" : p.d === plus(auj, 1) ? "demain" : new Date(p.d + "T12:00Z").toLocaleDateString("fr-BE", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })}, ${seanceTexte(p, 0)}` : "aucune de prévue."));
+  }
+
   // Une saisie manuelle déjà présente avec son fichier ne compte qu'une fois.
   const g = sorties.data.filter((r) => r.source !== "manuel");
   const liste = sorties.data.filter((r) => r.source !== "manuel" || !g.some((x) => x.d === r.d && x.sport === r.sport && Math.abs(x.km - r.km) <= Math.max(0.5, r.km * 0.05)));

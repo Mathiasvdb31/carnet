@@ -79,7 +79,7 @@ async function flux(cle: string, corps: Record<string, unknown>, dire: (t: strin
   return { texte: dit, appels: appels.filter((a) => a?.nom), fin };
 }
 
-export async function demander(cle: string, messages: Message[], outils: Outil[], dire: (t: string) => void, plan = false) {
+export async function demander(cle: string, messages: Message[], outils: Outil[], dire: (t: string) => void, plan = false, attendu = false): Promise<{ texte: string; appels: Appel[]; fin: string }> {
   const erreurs: IaErreur[] = [];
   let noms = await modeles(cle);
   // Un plan est long à écrire : d'abord un modèle dont la limite gratuite le permet.
@@ -105,6 +105,13 @@ export async function demander(cle: string, messages: Message[], outils: Outil[]
     }
   }
   const limites = erreurs.filter((e) => e.status === 429);
-  if (limites.length) throw limites.reduce((a, b) => b.attente < a.attente ? b : a);
+  if (limites.length) {
+    const x = limites.reduce((a, b) => b.attente < a.attente ? b : a);
+    // La limite gratuite se compte par minute : une courte attente vaut mieux qu'une erreur.
+    if (attendu || !(x.attente > 0 && x.attente <= 45)) throw x;
+    console.log("ia attente", x.attente);
+    await new Promise((f) => setTimeout(f, (x.attente + 1) * 1000));
+    return demander(cle, messages, outils, dire, plan, true);
+  }
   throw erreurs.at(-1) ?? new IaErreur(0, "aucun modèle disponible");
 }

@@ -42,6 +42,9 @@ function cleGroq(): string | undefined {
 const ecritUnPlan = (demande: string, t: string) => !/le point|bilan|analyse|comment/i.test(demande) &&
   t.split("\n").filter((l) => /\b(lun|mar|mer|jeu|ven|sam|dim)/i.test(l) && /\d\s*(min|h\b)|Z[1-7]/i.test(l)).length > 1;
 
+// Sans coach : la personne veut une séance dans son plan, il faut donc une proposition et pas un simple « c'est noté ».
+const veutUnPlan = (t: string) => /\b(mets|mettre|ajoute|prévois|planifie|programme|déplace|remplace|cale)\b/i.test(t) && /\b(plan|séance|semaine|calendrier|min|minutes|h|heures?|km|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain)\b/i.test(t);
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
@@ -126,6 +129,7 @@ Deno.serve(async (req) => {
     dire({ c: conversation });
     try {
       let reponse = "", proposition: Seance[] | null = null, retenu = false, revu = false;
+      const attendu = role === "seul" && veutUnPlan(texte), controle = !!athlete || attendu;
       let retour: { id: number; d: string; ressenti: string; texte: string } | null = null;
       const ajouter = (t: string) => { reponse += t; dire({ t }); };
       const retenir = async (x: unknown) => {
@@ -135,10 +139,15 @@ Deno.serve(async (req) => {
         if (error) console.error("mémoire", error.message); else retenu = true;
       };
       for (let tour = 0; tour < 3 && !proposition; tour++) {
-        // Pour un coach, le texte n'est montré qu'une fois contrôlé.
-        const m = await demander(cle, messages, outils(role), athlete ? () => {} : ajouter, !!athlete);
-        if (athlete && !m.appels.length) {
-          if (tour < 2 && ecritUnPlan(texte, m.texte)) {
+        // Quand un plan est attendu, le texte n'est montré qu'une fois contrôlé.
+        const m = await demander(cle, messages, outils(role), controle ? () => {} : ajouter, !!athlete);
+        if (attendu && tour === 0 && !m.appels.some((x) => x.nom === "proposer_plan")) {
+          console.error("refusé", tour, "aucune proposition");
+          messages.push({ role: "user", content: "Propose-le maintenant avec l'outil proposer_plan, pour que je puisse l'accepter. Seulement si le jour ou l'activité manque, pose une question courte, sans dire que c'est noté." });
+          continue;
+        }
+        if (controle && !m.appels.length) {
+          if (athlete && tour < 2 && ecritUnPlan(texte, m.texte)) {
             console.error("refusé", tour, "plan écrit dans la réponse");
             messages.push({ role: "assistant", content: m.texte }, { role: "user", content: "Propose ces séances avec l'outil proposer_plan, pour que je puisse les accepter. Vérifie chaque date dans le calendrier." });
             continue;
