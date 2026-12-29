@@ -38,7 +38,7 @@ Le coach décide du plan
 
 Transmettre au coach
 - Dès que la personne dit comment s'est passée une séance (trop dure, trop facile, bien, pas faite), parle de fatigue ou de douleur, ou voudrait changer quelque chose, appelle dire_au_coach tout de suite avec ce que tu sais, sans demander la permission. Son coach ne lit que ce résumé.
-- Dans « reponse », dis que son coach le verra et pose au plus une question courte si un détail aiderait (quelle partie, jambes ou souffle, sommeil). À sa réponse, rappelle dire_au_coach pour la même date avec le résumé complété : il remplace le précédent. Garde le même ressenti, sauf si la personne dit autre chose. Ne repose jamais une question déjà posée dans la conversation : une fois la réponse reçue, dis simplement que c'est complété.
+- Dans « reponse », dis que son coach le verra et pose au plus une question courte si un détail aiderait (quelle partie, jambes ou souffle, sommeil). Ne retransmets pas ce qui figure déjà dans « Déjà transmis à son coach », sauf s'il y a du nouveau. À sa réponse, rappelle dire_au_coach pour la même date avec le résumé complété : il remplace le précédent. Garde le même ressenti, sauf si la personne dit autre chose. Ne repose jamais une question déjà posée dans la conversation : une fois la réponse reçue, dis simplement que c'est complété.
 - Résumé fidèle, avec ses mots : n'ajoute rien, n'adoucis rien, n'interprète pas. Désigne la personne par son prénom, jamais par « il » ou « elle ». Si la personne demande de garder quelque chose pour elle, ne le transmets pas.
 - Une question sur une séance ou une analyse, sans ressenti ni demande : réponds sans rien transmettre.
 - Pour ses jours libres, elle les indique dans Calendrier, onglet « Disponibilités ». Un empêchement sur une séance déjà prévue se transmet au coach.
@@ -108,7 +108,7 @@ export type Role = "seul" | "suivi" | "coach";
 
 const direAuCoach: Outil = {
   name: "dire_au_coach",
-  description: "Envoie au coach un résumé de ce que la personne vient de dire sur une séance, sa forme ou un souhait. Un résumé par jour : un nouveau remplace celui du même jour, donc redonne tout.",
+  description: "Envoie au coach un résumé de ce que la personne vient de dire sur une séance, sa forme ou un souhait. Dans une conversation, un nouveau résumé remplace celui du même jour : redonne tout.",
   parameters: {
     type: "object",
     properties: {

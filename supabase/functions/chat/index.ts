@@ -172,7 +172,7 @@ Deno.serve(async (req) => {
             const x = JSON.parse(dit.arguments);
             if (typeof x.resume !== "string" || !x.resume.trim()) throw new Error("il manque « resume »");
             if (!RESSENTIS.includes(x.ressenti)) throw new Error("ressenti inconnu");
-            const { data, error } = await sb.rpc("dire_au_coach", { p_d: x.d, p_ressenti: x.ressenti, p_texte: x.resume });
+            const { data, error } = await sb.rpc("dire_au_coach", { p_d: x.d, p_ressenti: x.ressenti, p_texte: x.resume, p_conversation: conversation });
             if (error) throw new Error(/date/i.test(error.message) ? "date invalide, attendu AAAA-MM-JJ" : "le résumé n'est pas parti");
             retour = { id: data, d: x.d, ressenti: x.ressenti, texte: x.resume.trim().slice(0, 600) };
             if (!reponse.trim() && typeof x.reponse === "string") ajouter(x.reponse.slice(0, 6000));
