@@ -47,7 +47,7 @@ function courbePuissance(best,ftp){const L=340,H=170,g=34,bas=18,p=Object.entrie
  ech.forEach(w=>s.append(S('line',{x1:g,x2:L-4,y1:Y(w),y2:Y(w),stroke:'var(--line)','stroke-width':1}),S('text',{x:g-6,y:Y(w)+3.5,'text-anchor':'end','font-size':10.5,fill:'var(--mut)'},w)));
  s.append(S('polyline',{points:p.map(([a,w])=>X(a).toFixed(1)+','+Y(w).toFixed(1)).join(' '),fill:'none',stroke:'var(--vio)','stroke-width':2,'stroke-linejoin':'round'}));
  p.forEach(([a,w])=>s.append(S('circle',{cx:X(a),cy:Y(w),r:4,fill:'var(--vio)',stroke:'var(--card)','stroke-width':2})));
- p.filter(([a])=>[5,60,300,1200,3600].includes(a)).forEach(([a],i)=>s.append(S('text',{x:X(a),y:H-4,'text-anchor':i?'middle':'start','font-size':10.5,fill:'var(--mut)'},DT(a))));
+ p.filter(([a])=>[5,60,300,1200,3600].includes(a)).forEach(([a],i)=>s.append(S('text',{x:X(a),y:H-4,'text-anchor':!i?'start':X(a)>L-20?'end':'middle','font-size':10.5,fill:'var(--mut)'},DT(a))));
  return bulle(d,s,g,L,x=>{const k=p.reduce((a,b)=>Math.abs(X(b[0])-x)<Math.abs(X(a[0])-x)?b:a);return[X(k[0]),`${DT(k[0])} · ${k[1]} W${ftp?' · '+Math.round(k[1]/ftp*100)+' % FTP':''}`]})}
 
 function anneau(n){const s=S('svg',{viewBox:'0 0 56 56',role:'img','aria-label':n+' sur 100'}),r=24,c=2*Math.PI*r;s.append(S('circle',{cx:28,cy:28,r,fill:'none',stroke:'var(--line)','stroke-width':6}),S('circle',{cx:28,cy:28,r,fill:'none',stroke:n>=80?'var(--ok)':n>=60?'var(--z4)':'var(--z5)','stroke-width':6,'stroke-linecap':'round','stroke-dasharray':`${c*n/100} ${c}`,transform:'rotate(-90 28 28)'}),S('text',{x:28,y:33.5,'text-anchor':'middle','font-size':16,'font-weight':700,fill:'var(--ink)'},n));return s}

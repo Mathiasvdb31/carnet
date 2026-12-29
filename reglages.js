@@ -2,7 +2,7 @@
 // ---- Onglet Réglages ----
 // Les réglages suivent la personne (base), sauf l'apparence, gardée aussi sur l'appareil pour s'appliquer dès l'ouverture.
 const VALEURS={unites:'metrique',theme:'systeme',icone:'claire',intervalles:'auto',doublons:true,consignes:'',notif:{}};
-let mesReglages={};
+let mesReglages={},nbRegl=0; // nbRegl : une lecture commencée avant un changement ne doit pas l'effacer
 const regl=k=>mesReglages[k]??VALEURS[k];
 const sombre=matchMedia('(prefers-color-scheme:dark)');
 function appliquerReglages(){if(vu)return;mesReglages=D.fiche?.reglages||{};miles=regl('unites')==='imperial';habiller(regl('theme'));$('km-l').textContent=`Distance (${UK().trim()})`;
@@ -10,8 +10,8 @@ function appliquerReglages(){if(vu)return;mesReglages=D.fiche?.reglages||{};mile
 function habiller(t){const r=document.documentElement;if(t==='systeme')delete r.dataset.theme;else r.dataset.theme=t;try{t==='systeme'?localStorage.removeItem('carnet.theme'):localStorage.setItem('carnet.theme',t)}catch{}
  const nuit=t==='sombre'||(t==='systeme'&&sombre.matches);document.querySelectorAll('meta[name=theme-color]').forEach(m=>m.content=t==='systeme'?(m.media.includes('dark')?'#0e1014':'#f6f6fb'):nuit?'#0e1014':'#f6f6fb')}
 habiller(localStorage.getItem('carnet.theme')||'systeme');
-async function regler(p){const avantR=mesReglages;D.fiche.reglages={...mesReglages,...p};appliquerReglages();garder();draw();
- const{data,error}=await sb.rpc('regler',{p});if(error){D.fiche.reglages=avantR;appliquerReglages();garder();draw();return false}if(D.fiche&&data){D.fiche.reglages=data;garder()}return true}
+async function regler(p){const avantR=mesReglages;nbRegl++;D.fiche.reglages={...mesReglages,...p};appliquerReglages();garder();draw();
+ const{data,error}=await sb.rpc('regler',{p});nbRegl++;if(error){D.fiche.reglages=avantR;appliquerReglages();garder();draw();return false}if(D.fiche&&data&&!vu){D.fiche.reglages=data;appliquerReglages();garder()}return true}
 function viderReglages(){mesReglages={};miles=false;for(const i of['reg','sous','syn-cal','syn-fichier']){$(i).replaceChildren();$(i).cle=null}}
 
 // Une ligne du menu, une feuille de choix, un interrupteur.
@@ -34,13 +34,13 @@ function dessinerReglages(){const z=$('reg'),f=D.fiche;if(vu||!f)return;dessiner
    ligne('efforts','Affichage des intervalles',{v:nomChoix('intervalles'),f:()=>choisir('Affichage des intervalles','intervalles',CHOIX.intervalles)}),ligne('cloche','Notifications',{f:()=>sousPage('notifications')}),ligne('liste','Instructions pour l\'IA',{v:regl('consignes')?'Oui':'',f:()=>sousPage('consignes')}),M),
   groupe(f.est_coach?'Idées pour Carnet':'Aide à améliorer Carnet',idee,b,m,avis),
   groupe('Autre',...(surTelephone()?[]:[ligne('tel','Mettre Carnet sur ton téléphone',{f:()=>sousPage('telephone')})]),ligne('doc','Conditions et confidentialité',{f:()=>sousPage('confidentialite')}),ligne('profil','Compte',{sous:user.email}),ligne('porte','Se déconnecter',{nu:1,f:deconnecter}),...(f.est_coach?[]:[effacerCompte()])),
-  el('p','mut fin','Carnet, version '+VERSION.split('-v')[1]));lireAvis(avis)}
+  el('p','mut version','Carnet, version '+VERSION.split('-v')[1]));lireAvis(avis)}
 async function lireAvis(z){const{data}=await sb.rpc('avis_lire');if(!data)return;z.replaceChildren(...data.map(a=>{const d=el('div','retenu'),t=el('span','',a.texte),x=el('button');t.prepend(el('small','mut',(a.moi?'Toi':a.prenom)+', '+new Date(a.cree_le).toLocaleDateString('fr-BE',{day:'numeric',month:'long'})));x.type='button';x.setAttribute('aria-label','Retirer cette idée');x.append(icone('fermer'));x.onclick=async()=>{x.disabled=true;const{error}=await sb.rpc('avis_retirer',{p_id:a.id});if(error)x.disabled=false;else d.remove()};d.append(t,x);return d}))}
 async function deconnecter(){try{const s=await abonnement();if(s)await sb.rpc('appareil_retirer',{p_endpoint:s.endpoint})}catch{}await sb.auth.signOut({scope:'local'})}
 function effacerCompte(){const b=ligne('poubelle','Supprimer mon compte',{danger:1,f:()=>{}}),t=b.querySelector('.lt');let arme=false;b.onclick=async()=>{if(!arme){arme=true;t.textContent='Confirmer : tout effacer définitivement';return}b.disabled=true;const{error}=await sb.rpc('supprimer_mon_compte');if(error){b.disabled=false;t.textContent='Échec, réessaie';return}await sb.auth.signOut({scope:'local'})};return b}
 
 // ---- Pages des réglages ----
-const PAGES={synchro:['Synchro des données'],donnees:['Gérer les données',pageDonnees],retirer:['Retirer des sorties',pageRetirer],notifications:['Notifications',pageNotifs],consignes:['Instructions pour l\'IA',pageConsignes],telephone:['Sur ton téléphone',z=>z.append(carte(null,...modeEmploi()))],confidentialite:['Conditions et confidentialité',pageConfidentialite]};
+const PAGES={synchro:['Synchro des données'],donnees:['Gérer les données',pageDonnees],retirer:['Retirer des sorties',pageRetirer],notifications:['Notifications',pageNotifs],consignes:['Instructions pour l\'IA',pageConsignes],telephone:['Sur ton téléphone',z=>z.append(carte(null,...modeEmploi()))],confidentialite:['Confidentialité',pageConfidentialite]};
 let retourSous='reg';
 function sousPage(n,depuis){const[t,f]=PAGES[n];retourSous=depuis||'reg';$('sous-t').textContent=t;document.querySelectorAll('[data-sous]').forEach(d=>d.hidden=(d.dataset.sous==='synchro')!==(n==='synchro'));$('sous-m').textContent='';if(f){$('sous').replaceChildren();f($('sous'))}else ouvrirSynchro();show('sous')}
 $('sous-retour').onclick=()=>{if(retourSous!=='reg'){sousPage(retourSous);return}const y=hauteur;show('reg');scrollTo(0,y)};
@@ -60,7 +60,7 @@ function pageDonnees(z){const m=el('div','mut'),r=el('div');m.setAttribute('role
  sb.from('sorties').select('id',{count:'exact',head:true}).eq('cachee',true).then(({count})=>{if(count)r.append(bouton('alt',`Remettre les ${count>1?count+' sorties Garmin retirées':'sortie Garmin retirée'}`.replace('les sortie','la sortie'),async e=>{e.currentTarget.disabled=true;const{error}=await sb.rpc('remettre_sorties');if(error){m.textContent='Échec, réessaie.';return}r.replaceChildren();m.textContent='C\'est remis.';refresh()}))})}
 function pageRetirer(z){const l=[...D.sorties],sel=new Set();let n=40;const liste=el('div','card groupe'),plus=bouton('alt','Voir plus',()=>{n+=100;dessiner()}),bas=el('div','choix'),t=el('div','mut'),b=el('button','noir');b.type='button';
  const maj=()=>{bas.hidden=!sel.size;t.textContent=`${sel.size} sortie${sel.size>1?'s':''} choisie${sel.size>1?'s':''}`;b.disabled=false;b.textContent='Retirer de Carnet';confirmer(b,'Confirmer : retirer',async()=>{b.disabled=true;const{error}=await sb.rpc('retirer_sorties',{p_ids:[...sel]});if(error){b.disabled=false;b.textContent='Échec, réessaie';return}await refresh();sousPage('retirer','donnees')})};
- const dessiner=()=>{liste.replaceChildren(...l.slice(0,n).map(r=>{const e=el('label','ligne'),c=el('input'),x=el('span','lt',r.nom||r.sport);c.type='checkbox';c.checked=sel.has(r.id);c.onchange=()=>{c.checked?sel.add(r.id):sel.delete(r.id);maj()};x.append(el('small','',`${midi(r.d).toLocaleDateString('fr-BE',{day:'numeric',month:'short',year:'numeric'})}${r.km>0?' · '+kms(r.km):''} · ${dur(r.duree_s)}`));e.append(c,x);return e}));plus.hidden=l.length<=n;if(!l.length)liste.append(el('p','mut','Aucune sortie.'))};
+ const dessiner=()=>{liste.replaceChildren(...l.slice(0,n).map(r=>{const e=el('label','ligne'),c=el('input'),x=el('span','lt',r.nom||r.sport);c.type='checkbox';c.checked=sel.has(r.id);c.onchange=()=>{c.checked?sel.add(r.id):sel.delete(r.id);maj()};x.append(el('small','',`${midi(r.d).toLocaleDateString('fr-BE',{day:'numeric',month:'short',year:'numeric'})}${r.km>0?' · '+kms(r.km):''} · ${dur(r.duree_s)} · ${{garmin:'Garmin',fichier:'fichier'}[r.source]||'à la main'}`));e.append(c,x);return e}));plus.hidden=l.length<=n;if(!l.length)liste.append(el('p','mut','Aucune sortie.'))};
  dessiner();bas.append(t,b);maj();z.append(el('p','mut','Seulement dans Carnet : rien ne change dans Garmin. Une sortie Garmin retirée peut être remise ; un fichier ou une saisie à la main est effacé pour de bon.'),liste,plus,bas)}
 function pageConsignes(z){const t=el('textarea'),m=el('div','mut'),b=el('button','go','Enregistrer'),f=el('form','card');t.rows=6;t.maxLength=600;t.value=regl('consignes');t.placeholder=D.fiche.est_coach?'Exemple : mets toujours un jour de repos le lundi. Écris des consignes courtes.':'Exemple : réponds en trois phrases. Explique-moi les mots techniques.';t.setAttribute('aria-label','Instructions pour l\'IA');m.setAttribute('role','status');
  f.append(el('p','mut',D.fiche.est_coach?'L\'IA en tient compte dans toutes tes conversations, pour toi et pour tes athlètes.':'L\'IA en tient compte dans toutes tes conversations.'),t,b,m);f.onsubmit=async e=>{e.preventDefault();b.disabled=true;const ok=await regler({consignes:t.value.trim()});b.disabled=false;m.textContent=ok?'Enregistré.':'Pas enregistré. Réessaie.'};z.append(f)}
