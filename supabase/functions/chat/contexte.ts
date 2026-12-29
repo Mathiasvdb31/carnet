@@ -14,6 +14,9 @@ const plus = (d: string, n: number) => new Date(Date.parse(d + "T12:00Z") + n * 
 const duree = (s: number) => { const m = Math.round(s / 60); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`; };
 const court = (s: number) => s < 60 ? `${s} s` : duree(s);
 
+// Disponibilité d'un jour : 0 = aucune, 600 = sans limite.
+export const dispoTexte = (m: number) => m === 0 ? "PAS DISPO" : m >= 600 ? "sans limite" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? " " + String(m % 60).padStart(2, "0") : ""}`;
+
 const coupe = (t: string, n: number) => t.length > n ? t.slice(0, n) + " […]" : t;
 
 // Déroulé en une ligne, « 15Z2 5x(3Z5 2Z1) 10Z1 » : plus court et plus sûr à écrire qu'une liste d'intervalles.
@@ -83,9 +86,9 @@ export async function sortieDetail(sb: SupabaseClient, id: string): Promise<stri
   return l.join("\n");
 }
 
-export async function donnees(sb: SupabaseClient, conversation: string | null, athlete: string | null = null): Promise<string | null> {
+export async function donnees(sb: SupabaseClient, conversation: string | null, athlete: string | null = null): Promise<{ texte: string; suivi: boolean; dispos: Map<string, number> } | null> {
   const auj = aujourdhui(), lire = (t: string, c: string) => athlete ? sb.rpc("athlete_" + t, { p: athlete }).select(c) : sb.from(t).select(c);
-  const [fiche, sorties, prevues, props, suivi] = await Promise.all([
+  const [fiche, sorties, prevues, props, suivi, dispos, retours] = await Promise.all([
     athlete ? sb.rpc("athlete_fiche", { p: athlete }).maybeSingle() : sb.from("sportifs").select("ftp,contenu,infos,memoire,coach_id").maybeSingle(),
     lire("sorties", "d,debut,sport,source,km,duree_s,deplus,w_moy,w_norm,note,tss:detail->tss,np:detail->np")
       .gte("d", plus(auj, -56)).order("d", { ascending: false }).order("debut", { ascending: false }).limit(200),
@@ -94,14 +97,18 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
       ? sb.from("messages").select("proposition,acceptee").eq("conversation_id", conversation).not("proposition", "is", null).order("id", { ascending: false }).limit(1)
       : Promise.resolve({ data: [], error: null }),
     athlete ? sb.from("suivis").select("memoire").eq("athlete_id", athlete).maybeSingle() : Promise.resolve({ data: null, error: null }),
+    lire("dispos", "d,minutes").gte("d", auj).lte("d", plus(auj, 42)),
+    lire("retours", "d,ressenti,texte").gte("d", plus(auj, -21)).order("d", { ascending: false }).limit(12),
   ]);
-  if (fiche.error || sorties.error || prevues.error || props.error || suivi.error) throw new Error("lecture des données impossible");
+  if (fiche.error || sorties.error || prevues.error || props.error || suivi.error || dispos.error || retours.error) throw new Error("lecture des données impossible");
   if (!fiche.data) return null;
+  const estSuivi = !athlete && !!fiche.data.coach_id;
+  const libre = new Map<string, number>((dispos.data as { d: string; minutes: number }[]).map((x) => [x.d, x.minutes]));
   const f = fiche.data.ftp, c = fiche.data.contenu ?? {}, l: string[] = [`Aujourd'hui : ${jourLong(auj)} ${auj}`];
   if (athlete) l.push(`Athlète : ${fiche.data.prenom ?? "sans prénom"}`);
   // Les IA se trompent souvent de jour de la semaine : on leur donne le calendrier.
   const lundi1 = plus(auj, 7 - (new Date(auj + "T12:00Z").getUTCDay() + 6) % 7);
-  l.push("Calendrier : " + Array.from({ length: athlete ? 35 : 21 }, (_, n) => plus(auj, n)).map((d) => (d === lundi1 ? "[semaine prochaine] " : d === plus(lundi1, 7) ? "[semaine suivante] " : "") + `${jourLong(d).slice(0, 3)} ${d.slice(5)}`).join(", "));
+  l.push("Calendrier" + (athlete || estSuivi ? libre.size ? " (entre parenthèses, la disponibilité donnée par l'athlète ; sans parenthèses : pas dit)" : " (disponibilités : pas encore données par l'athlète)" : "") + " : " + Array.from({ length: athlete ? 35 : 21 }, (_, n) => plus(auj, n)).map((d) => (d === lundi1 ? "[semaine prochaine] " : d === plus(lundi1, 7) ? "[semaine suivante] " : "") + `${jourLong(d).slice(0, 3)} ${d.slice(5)}${libre.has(d) ? ` (${dispoTexte(libre.get(d)!)})` : ""}`).join(", "));
 
   if (f) l.push(`FTP vélo : ${f} W. Zones de puissance : ` + BORNES.map((b, i) => `Z${i + 1} jusqu'à ${Math.round(b * f)} W`).join(", ") + ", Z7 au-delà. Charge = TSS.");
   for (const k of ["profil", "objectifs"]) {
@@ -115,8 +122,9 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   // Les faits les plus récents d'abord, dans la place disponible.
   let place = 1400;
   const retenus = [...((athlete ? suivi.data?.memoire : fiche.data.memoire) ?? []) as string[]].reverse().filter((x) => (place -= x.length) > 0).reverse();
-  l.push((athlete ? "\nSon profil, et ce que le coach t'a dit (à respecter dans chaque plan) :\n" : "\nCe que la personne a dit d'elle (à respecter dans chaque plan) :\n") + ([...dit, ...retenus.map((x) => `- ${x}`)].join("\n") || (athlete ? "Rien : son objectif et ses jours disponibles sont INCONNUS. Si le coach demande un plan complet, réponds seulement par ces deux questions, en deux phrases." : "Rien pour le moment.")));
+  l.push((athlete ? "\nSon profil, et ce que le coach t'a dit (à respecter dans chaque plan) :\n" : "\nCe que la personne a dit d'elle (à respecter dans chaque plan) :\n") + ([...dit, ...retenus.map((x) => `- ${x}`)].join("\n") || (athlete ? (libre.size ? "Rien : son objectif est INCONNU. Si le coach demande un plan complet, réponds seulement par cette question, en une phrase." : "Rien : son objectif et ses jours disponibles sont INCONNUS. Si le coach demande un plan complet, réponds seulement par ces deux questions, en deux phrases.") : "Rien pour le moment.")));
   if (!athlete && (fiche.data.coach_id || prevues.data.some((s) => s.origine === "nolio"))) l.push("Elle a un coach, qui voit son plan et ses sorties.");
+  if (athlete || estSuivi) l.push((athlete ? "\nRetours de l'athlète, résumés pour le coach :\n" : "\nDéjà transmis à son coach :\n") + (retours.data.map((r) => `- ${r.d} (${jourLong(r.d)}) ${r.ressenti} : ${coupe(r.texte, 300)}`).join("\n") || "Rien."));
   l.push("\nPlan (séances prévues) :\n" + ((prevues.data as Seance[]).map((s) => "- " + seanceTexte(s, !athlete ? 260 : s.d < auj || s.d > plus(auj, 10) ? 0 : 120)).join("\n") || "Rien de prévu."));
 
   // Une saisie manuelle déjà présente avec son fichier ne compte qu'une fois.
@@ -134,8 +142,14 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   l.push("\nSorties des 4 dernières semaines :\n" + (recentes.map((r) => "- " + sortieLigne(r)).join("\n") || "Aucune sortie enregistrée."));
 
   if (props.data?.length) l.push("\nDernière proposition affichée dans cette conversation :\n" + props.data.map((p) => p.acceptee ? "- acceptée : elle est dans le plan" : "- pas acceptée : " + (p.proposition as Seance[]).map((s) => seanceTexte(s)).join(" | ")).join("\n"));
-  return l.join("\n");
+  return { texte: l.join("\n"), suivi: estSuivi, dispos: libre };
 }
+
+// Séances posées un jour où l'athlète n'est pas disponible, ou plus longues que le temps donné.
+export const horsDispo = (l: Seance[], dispos: Map<string, number>) => l.flatMap((s) => {
+  const m = dispos.get(s.d), t = s.blocs?.reduce((a, b) => a + b.min, 0) ?? 0;
+  return m === undefined || s.sport === "Repos" || (m > 0 && t <= m * 1.05) ? [] : [`${s.titre} le ${jourLong(s.d)} ${s.d} (${dispoTexte(m)})`];
+});
 
 // « corriger » : dernier essai, on répare ce qui peut l'être au lieu de refuser.
 export function verifierSeances(x: unknown, corriger = false): Seance[] {

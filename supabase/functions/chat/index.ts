@@ -1,9 +1,10 @@
 // Chat de Carnet : pour soi ou, si on est coach, pour préparer les séances d'un de ses athlètes.
+// Une personne suivie par un coach ne peut pas changer son plan : l'IA résume ses retours pour le coach.
 // La base est lue et écrite avec la session de la personne connectée : ses droits s'appliquent.
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { COACH, outils, PERSONNE } from "./consignes.ts";
+import { COACH, outils, PERSONNE, RESSENTIS, type Role, SUIVI } from "./consignes.ts";
 import { demander, IaErreur, type Message } from "./ia.ts";
-import { donnees, type Seance, sortieDetail, verifierSeances } from "./contexte.ts";
+import { donnees, horsDispo, type Seance, sortieDetail, verifierSeances } from "./contexte.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -65,7 +66,7 @@ Deno.serve(async (req) => {
   const cle = cleGroq();
   if (!cle) return json({ erreur: "Le chat n'est pas encore activé : il manque la clé." }, 503);
 
-  let messages: Message[];
+  let messages: Message[], role: Role, dispos: Map<string, number>;
   const nouvelle = !conversation;
   try {
     if (conversation) {
@@ -74,8 +75,12 @@ Deno.serve(async (req) => {
       if (!data) return json({ erreur: "Conversation introuvable." }, 404);
       athlete = data.athlete_id;
     }
-    const systeme = await donnees(sb, conversation, athlete);
-    if (!systeme) return json({ erreur: athlete ? "Cette personne ne partage pas son carnet avec toi." : "Ton compte n'est pas encore activé." }, 403);
+    const lu = await donnees(sb, conversation, athlete);
+    if (!lu) return json({ erreur: athlete ? "Cette personne ne partage pas son carnet avec toi." : "Ton compte n'est pas encore activé." }, 403);
+
+    const systeme = lu.texte;
+    role = athlete ? "coach" : lu.suivi ? "suivi" : "seul";
+    dispos = lu.dispos;
 
     let histoire: { role: "user" | "assistant"; texte: string; sortie_id: string | null }[] = [];
     if (conversation) {
@@ -96,7 +101,7 @@ Deno.serve(async (req) => {
     }
     while (passe.length && passe[0].role !== "user") passe.shift();
     messages = [
-      { role: "system", content: `${athlete ? COACH : PERSONNE}\n\n<donnees>\n${systeme}\n</donnees>` }, ...passe,
+      { role: "system", content: `${role === "coach" ? COACH : role === "suivi" ? SUIVI : PERSONNE}\n\n<donnees>\n${systeme}\n</donnees>` }, ...passe,
       { role: "user", content: detail ? `<sortie_jointe>\n${detail}\n</sortie_jointe>\n\n${texte}` : texte },
     ];
 
@@ -121,7 +126,8 @@ Deno.serve(async (req) => {
   const travail = (async () => {
     dire({ c: conversation });
     try {
-      let reponse = "", proposition: Seance[] | null = null, retenu = false;
+      let reponse = "", proposition: Seance[] | null = null, retenu = false, dispoVue = false;
+      let retour: { id: number; d: string; ressenti: string; texte: string } | null = null;
       const ajouter = (t: string) => { reponse += t; dire({ t }); };
       const retenir = async (x: unknown) => {
         const faits = (Array.isArray(x) ? x : []).filter((f) => typeof f === "string" && f.trim());
@@ -131,7 +137,7 @@ Deno.serve(async (req) => {
       };
       for (let tour = 0; tour < 3 && !proposition; tour++) {
         // Pour un coach, le texte n'est montré qu'une fois contrôlé.
-        const m = await demander(cle, messages, outils(!!athlete), athlete ? () => {} : ajouter, !!athlete);
+        const m = await demander(cle, messages, outils(role), athlete ? () => {} : ajouter, !!athlete);
         if (athlete && !m.appels.length) {
           if (tour < 2 && ecritUnPlan(texte, m.texte)) {
             console.error("refusé", tour, "plan écrit dans la réponse");
@@ -141,7 +147,8 @@ Deno.serve(async (req) => {
           ajouter(m.texte);
         }
         if (!m.appels.length) { if (m.fin === "length") ajouter(" […]"); break; }
-        const memo = m.appels.find((x) => x.nom === "retenir"), a = m.appels.find((x) => x.nom !== "retenir") ?? memo!;
+        const memo = m.appels.find((x) => x.nom === "retenir"), dit = m.appels.find((x) => x.nom === "dire_au_coach");
+        const a = m.appels.find((x) => x !== memo && x !== dit) ?? dit ?? memo!;
         try {
           if (memo) {
             const x = JSON.parse(memo.arguments);
@@ -153,9 +160,26 @@ Deno.serve(async (req) => {
               throw new Error("il manque « reponse »");
             }
           }
-          if (a.nom !== "proposer_plan") throw new Error("outil inconnu");
+          if (dit && role === "suivi") {
+            const x = JSON.parse(dit.arguments);
+            if (typeof x.resume !== "string" || !x.resume.trim()) throw new Error("il manque « resume »");
+            if (!RESSENTIS.includes(x.ressenti)) throw new Error("ressenti inconnu");
+            const { data, error } = await sb.rpc("dire_au_coach", { p_d: x.d, p_ressenti: x.ressenti, p_texte: x.resume });
+            if (error) throw new Error(/date/i.test(error.message) ? "date invalide, attendu AAAA-MM-JJ" : "le résumé n'est pas parti");
+            retour = { id: data, d: x.d, ressenti: x.ressenti, texte: x.resume.trim().slice(0, 600) };
+            if (!reponse.trim() && typeof x.reponse === "string") ajouter(x.reponse.slice(0, 6000));
+            if (!reponse.trim()) ajouter("C'est noté, ton coach le verra.");
+            break;
+          }
+          if (a.nom !== "proposer_plan" || role === "suivi") throw new Error("outil inconnu");
           const x = JSON.parse(a.arguments);
-          proposition = verifierSeances(x, tour === 2);
+          const l = verifierSeances(x, tour === 2), hors = role === "coach" ? horsDispo(l, dispos) : [];
+          // Signalé une seule fois : le coach a le droit de choisir ce jour malgré tout.
+          if (hors.length && !dispoVue && tour < 2) {
+            dispoVue = true;
+            throw new Error(`hors des disponibilités de l'athlète : ${hors.join(" ; ")}. Change ces séances de jour ou de durée, sauf si le coach a lui-même demandé ce jour ou cette durée : alors garde-les et dis-le dans l'explication`);
+          }
+          proposition = l;
           if (athlete) await retenir(x.faits);
           // L'explication arrive avec la proposition : pas besoin d'une deuxième demande.
           if (!reponse.trim() && typeof x.explication === "string") ajouter(x.explication.slice(0, 2000));
@@ -176,7 +200,7 @@ Deno.serve(async (req) => {
       ]).select("id,role");
       if (error) throw new Error("enregistrement : " + error.message);
       await sb.from("conversations").update({ maj_le: new Date().toISOString() }).eq("id", conversation);
-      dire({ fin: data.find((x) => x.role === "assistant")!.id, texte: reponse, proposition, retenu });
+      dire({ fin: data.find((x) => x.role === "assistant")!.id, texte: reponse, proposition, retenu, retour });
     } catch (e) {
       console.error("chat", e instanceof IaErreur ? `${e.status} ${e.message}` : String(e));
       if (nouvelle) await sb.from("conversations").delete().eq("id", conversation!);
