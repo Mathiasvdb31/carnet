@@ -23,7 +23,8 @@ function barres(b,L,H,titre){const tot=b.reduce((a,x)=>a+x.s,0),mx=Math.max(...b
  for(const k of b){const w=k.s/tot*L,h=Math.max(2,k.h/mx*H),l=Math.max(.8,w-g);s.append(S('rect',{x:x.toFixed(2),y:(H-h).toFixed(2),width:l.toFixed(2),height:h.toFixed(2),rx:Math.min(l/2,L>200?4:1.6).toFixed(2),fill:`var(--z${k.z})`}));x+=w}return s}
 // Blocs mesurés, à plat [secondes, valeur, …]. Sans FTP ou sans puissance : gris, l'intensité n'est pas connue.
 function blocsFaits(v,ftp){const l=[];for(let i=0;i<v.length;i+=2)l.push({s:v[i],h:v[i+1],z:ftp?zoneDe(v[i+1]/ftp):1});return l}
-const blocsPrevus=v=>v.map(b=>({s:b.min*60,h:TYPE_IF[b.z-1],z:b.z}));
+const part=b=>b.p||TYPE_IF[b.z-1]; // part du seuil visée : précise si la séance la donne, sinon celle de la zone
+const blocsPrevus=v=>v.map(b=>({s:b.min*60,h:part(b),z:b.z}));
 
 function bulle(d,s,g,L,cible){const trait=S('line',{y1:6,y2:s.viewBox.baseVal.height-18,stroke:'var(--ink)','stroke-width':1,visibility:'hidden'}),tip=el('div','tip');tip.hidden=true;s.append(trait);d.append(s,tip);
  d.onpointermove=d.onpointerdown=e=>{const b=s.getBoundingClientRect(),[x,t]=cible((e.clientX-b.left)/b.width*L);trait.setAttribute('x1',x);trait.setAttribute('x2',x);trait.setAttribute('visibility','visible');tip.hidden=false;tip.textContent=t;const m=tip.offsetWidth/2;tip.style.left=Math.max(m,Math.min(b.width-m,x/L*b.width))+'px'};

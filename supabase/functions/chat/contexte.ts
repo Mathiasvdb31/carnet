@@ -102,6 +102,8 @@ export async function sortieDetail(sb: SupabaseClient, id: string): Promise<stri
   return l.join("\n");
 }
 
+// Au-delà, un changement ne cite que les jours concernés.
+export const LONGUE = 5;
 // moyenne : secondes par semaine sur 4 semaines ; longues : plus longue sortie récente par sport.
 // proposition : celle qui attend encore une réponse ; aNoter : seuils dits au chat mais pas encore dans la fiche.
 export type Lu = Athlete & { texte: string; suivi: boolean; seuil: number | null; proposition: Seance[] | null; aNoter: { ftp: number | null; seuil: number | null } };
@@ -210,7 +212,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   const recentes = liste.filter((r) => r.d >= plus(auj, -28)).slice(0, athlete ? 18 : 25);
   l.push("\nSorties des 4 dernières semaines :\n" + (recentes.map((r) => "- " + sortieLigne(r)).join("\n") || "Aucune sortie enregistrée."));
 
-  if (props.data?.length) l.push("\nDernière proposition affichée dans cette conversation :\n" + props.data.map((p) => p.acceptee ? "- acceptée : elle est dans le plan" : "- pas acceptée : " + ((p.proposition as Seance[]).length > 4 || athlete ? "\n" + (p.proposition as Seance[]).map((s) => "  - " + seanceCourte(s)).join("\n") : (p.proposition as Seance[]).map((s) => seanceTexte(s)).join(" | "))).join("\n"));
+  if (props.data?.length) l.push("\nDernière proposition affichée dans cette conversation :\n" + props.data.map((p) => p.acceptee ? "- acceptée : elle est dans le plan" : "- pas encore acceptée" + (!athlete ? "" : (p.proposition as Seance[]).length > LONGUE ? " (pour la changer, cite seulement les jours qui changent : les autres sont gardés ; « retirer » vide un jour)" : " (pour la changer, redonne toutes les séances voulues : ce que tu ne cites pas est abandonné, et le plan déjà prévu ces jours-là reste)") + " : " + ((p.proposition as Seance[]).length > 4 || athlete ? "\n" + (p.proposition as Seance[]).map((s) => "  - " + seanceCourte(s)).join("\n") : (p.proposition as Seance[]).map((s) => seanceTexte(s)).join(" | "))).join("\n"));
   const { niveau, pourquoi } = niveauDe({ ftp: f, seuil, infos, memoire, moyenne: quatre });
   if (!estSuivi) l.splice(1, 0, `Niveau pour doser les séances : ${niveau} sur 4, « ${NIVEAUX[niveau - 1]} »${pourquoi ? ` (${pourquoi})` : " (supposé, faute d'indices)"}`);
   // Progression : les semaines déjà faites avec une séance dure, corrigées par le dernier ressenti.
@@ -225,12 +227,22 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
 
 // Ce qu'un coach relirait à deux fois : jours durs collés (plan déjà prévu compris), séance trop légère pour le niveau,
 // hors disponibilités, volume ou séance qui montent trop vite, intensité malgré une douleur.
-export function aRevoir(l: Seance[], lu: Lu, aujourdhuiVoulu = true): string[] {
+// « Pas de fractionné sur home trainer » : dit dans la conversation ou retenu avant.
+export function sansFractionne(t: string): string[] {
+  const m = /(?:pas|sans|jamais|aucun|éviter?)\s+(?:de\s+|d['’])?(?:fractionn|interval)[^.;!?\n]*/i.exec(t)?.[0];
+  if (!m) return [];
+  const v = /home|v[ée]lo|\bht\b|acheter/i.test(m), c = /cours|courir|\brun|pied/i.test(m);
+  return v && !c ? ["Vélo"] : c && !v ? ["Course"] : ["Vélo", "Course"];
+}
+const DOUCES = /_(endurance|recup|progressif|long|enchaine)$/;
+
+export function aRevoir(l: Seance[], lu: Lu, aujourdhuiVoulu = true, sans: string[] = []): string[] {
   const nom = (s: Seance) => `${s.titre} le ${jourLong(s.d)} ${s.d}`, r: string[] = [], sem = new Map<string, number>(), pris = new Set(l.map((s) => s.d));
   for (const s of l) {
     const m = lu.dispos.get(s.d), t = total(s.blocs), longue = (lu.longues.get(s.sport) ?? 0) / 60, lundi = lundiDe(s.d);
     if (s.sport === "Repos") continue;
     sem.set(lundi, (sem.get(lundi) ?? 0) + t);
+    if (sans.includes(s.sport) && (s.modele ? !DOUCES.test(s.modele) : estTest(s) || estDure(s))) r.push(`${nom(s)} : pas de fractionné demandé en ${s.sport}, donc ni intervalles ni test ; prends ${s.sport === "Vélo" ? "velo_endurance ou velo_progressif" : "course_endurance ou course_progressif"}`);
     if (!aujourdhuiVoulu && s.d === aujourdhui()) r.push(`${nom(s)} : c'est aujourd'hui, commence demain au plus tôt`);
     if (m !== undefined && (m === 0 || t > m * 1.05)) r.push(`${nom(s)} : disponibilité ce jour-là, ${dispoTexte(m)}`);
     if (longue && !estTest(s) && t > Math.max(longue * 1.25, longue + 15, 45)) r.push(`${nom(s)} : ${duree(t * 60)}, alors que sa plus longue sortie récente en ${s.sport} fait ${duree(longue * 60)}`);

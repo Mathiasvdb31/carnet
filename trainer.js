@@ -11,7 +11,7 @@ const pourTrainer=p=>p.sport==='Vélo'&&!p.masquee&&p.blocs?.length>0;
 // Consignes du coach en messages courts, affichés pendant l'échauffement.
 function phrases(t){const l=[];for(const s of simple(t).split(/(?<=[.!?;]) +/)){let r='';for(const m of s.match(/\S{1,80}/g)||[]){if(r&&(r+' '+m).length>80){l.push(r);r=''}r+=(r?' ':'')+m}if(r)l.push(r)}return l}
 
-function zwo(p){const test=estTest(p),b=[];for(const x of p.blocs){const s=Math.max(1,Math.round(x.min*60)),d=b[b.length-1];if(d&&d.z===x.z&&x.z<3)d.s+=s;else b.push({s,z:x.z})}
+function zwo(p){const test=estTest(p),b=[];for(const x of p.blocs){const s=Math.max(1,Math.round(x.min*60)),d=b[b.length-1];if(d&&d.z===x.z&&x.z<3&&d.p===x.p)d.s+=s;else b.push({s,z:x.z,p:x.p})}
  const efforts=b.filter(x=>x.z>2).length,duree=s=>s<60?s+' s':s%60?Math.floor(s/60)+' min '+s%60:s/60+' min';let n=0;
  const corps=b.map((x,i)=>{const m=[];let t;
   const libre=test&&x.z>3&&x.s>=300;
@@ -21,7 +21,7 @@ function zwo(p){const test=estTest(p),b=[];for(const x of p.blocs){const s=Math.
   if(!i)phrases(p.detail||'').slice(0,6).forEach((q,k)=>{const o=15+k*12;if(o+10<x.s)m.push([o,q])});
   if(libre&&x.s>=1200)m.push([20,'Change de vitesse pour trouver ton effort'],[300,'5 min : garde le même rythme'],[600,'Moitié du test, continue comme ça'],[900,'Plus que 5 minutes : accélère si tu peux']);
   if(x.z>2&&x.s>=240)m.push([x.s-60,test?'Dernière minute, donne tout':'Plus qu\'une minute']);
-  const type=libre?'FreeRide':'SteadyState';return `    <${type} Duration="${x.s}" ${libre?'FlatRoad="1"':`Power="${TYPE_IF[x.z-1]}"`}>\n${m.map(([o,q])=>`      <textevent timeoffset="${o}" message="${xml(q)}"/>`).join('\n')}\n    </${type}>`});
+  const type=libre?'FreeRide':'SteadyState';return `    <${type} Duration="${x.s}" ${libre?'FlatRoad="1"':`Power="${part(x)}"`}>\n${m.map(([o,q])=>`      <textevent timeoffset="${o}" message="${xml(q)}"/>`).join('\n')}\n    </${type}>`});
  return `<?xml version="1.0" encoding="UTF-8"?>\n<workout_file>\n  <author>Carnet</author>\n  <name>${xml(p.d.slice(8)+'/'+p.d.slice(5,7)+' '+p.titre)}</name>\n  <description>${xml(p.detail||p.titre).slice(0,1500).replace(/&[a-z]*$/,'')}</description>\n  <sportType>bike</sportType>\n  <tags/>\n  <workout>\n${corps.join('\n')}\n  </workout>\n</workout_file>\n`}
 const nomZwo=p=>(p.d+' '+simple(p.titre).normalize('NFD').replace(/[/:]/g,'-').replace(/[^A-Za-z0-9 -]+/g,'').replace(/ {2,}/g,' ').trim()).slice(0,70).trim()+'.zwo';
 

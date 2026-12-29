@@ -4,7 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { COACH, outils, PERSONNE, RESSENTIS, type Role, SUIVI } from "./consignes.ts";
 import { demander, IaErreur, type Message } from "./ia.ts";
-import { aRevoir, donnees, estTest, lireAllure, type Lu, niveauDe, type Seance, sortieDetail, verifierSeances } from "./contexte.ts";
+import { aRevoir, donnees, estTest, lireAllure, LONGUE, type Lu, niveauDe, sansFractionne, type Seance, sortieDetail, verifierSeances } from "./contexte.ts";
 import { ACCENTS, planifier } from "./semaines.ts";
 import { aujourdhui, JOURS, numJour, plus } from "./dates.ts";
 import { catalogue, NIVEAUX, type Niveau } from "./seances.ts";
@@ -247,6 +247,7 @@ Deno.serve(async (req) => {
           if (a.nom === "preparer_semaines") {
             // Des semaines complètes : tout est construit par le code, l'IA n'a donné que le cadre.
             const k = cadre(x, texte);
+            k.sansFractionne = [...new Set([...k.sansFractionne, ...sansFractionne(dites)])];
             await noter(x);
             const plan = planifier(k, lu!);
             proposition = verifierSeances({ seances: plan.seances }, false, lu!);
@@ -259,11 +260,13 @@ Deno.serve(async (req) => {
           const oter = liste(x.retirer).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d)), attente = x.nouveau_depart === true ? [] : (lu!.proposition ?? []).filter((s) => s.d >= aujourdhui() && !oter.includes(s.d) && !(estTest(s) && /pas .{0,30}test|sans .{0,12}test/i.test(texte)));
           if (oter.length && !lu!.proposition) x.seances = [...(Array.isArray(x.seances) ? x.seances : []), ...oter.filter((d) => !x.seances?.some((s: Dit) => s.d === d)).map((d) => ({ d, sport: "Repos", titre: "Repos", duree_min: 0 }))];
           const neuves = Array.isArray(x.seances) && !x.seances.length && oter.length && attente.length ? [] : verifierSeances(x, tour === 2, lu!), cites = new Set(neuves.map((s) => s.d));
+          // Proposition courte, ou refaite en grand : elle remplace l'ancienne, sauf si le coach en ajoute.
+          if (((lu!.proposition?.length ?? 0) <= LONGUE || neuves.length >= attente.length) && !/\b(r?ajoute|en plus|aussi|garde)/i.test(texte)) attente.length = 0;
           const l = [...attente.filter((s) => !cites.has(s.d)), ...neuves.filter((s) => s.sport !== "Repos" || !lu!.proposition || lu!.prevues.some((p) => p.d === s.d))].sort((p, q) => p.d < q.d ? -1 : p.d > q.d ? 1 : 0);
           if (!l.length) throw new Error("il ne reste aucune séance");
-          const doutes = role === "coach" ? aRevoir(l, lu!, /aujourd|ce (soir|midi|matin)|tantôt|maintenant/i.test(texte)) : [];
+          const sans = sansFractionne(dites), doutes = role === "coach" ? aRevoir(l, lu!, /aujourd|ce (soir|midi|matin)|tantôt|maintenant/i.test(texte), sans) : [];
           // Sans FTP, les zones ne veulent rien dire : le test passe d'abord, sauf si le coach n'en veut pas.
-          if (role === "coach" && tour < 2 && !lu!.ftp && !lu!.testPrevu && !l.some(estTest) && neuves.some((s) => s.sport === "Vélo" && s.blocs?.some((b) => b.z >= 3)) && !/(sans|pas (de|besoin d.)) ?(faire )?(de |du |le |un )?test|quand même/i.test(texte)) throw new Error("FTP inconnue. Propose une seule séance de vélo, titrée « Test FTP HT », et note dans « faits » ce que le coach veut faire après le test");
+          if (role === "coach" && tour < 2 && !lu!.ftp && !lu!.testPrevu && !l.some(estTest) && !sans.includes("Vélo") && neuves.some((s) => s.sport === "Vélo" && !/_(progressif|long|sprint)$/.test(s.modele ?? "") && s.blocs?.some((b) => b.z >= 3)) && !/(sans|pas (de|besoin d.)) ?(faire )?(de |du |le |un )?test|quand même/i.test(texte)) throw new Error("FTP inconnue. Propose une seule séance de vélo, titrée « Test FTP HT », et note dans « faits » ce que le coach veut faire après le test");
           // Signalé une seule fois : le coach a le droit d'en décider autrement.
           if (doutes.length && !revu && tour < 2) {
             revu = true;
@@ -283,7 +286,8 @@ Deno.serve(async (req) => {
           if (reponse) ajouter("\n\n");
         }
       }
-      reponse = reponse.trim() || (proposition ? "Voici ma proposition." : "");
+      // Le nom interne d'un modèle n'a pas à être montré.
+      reponse = reponse.replace(/\s*\(?\b(velo|course|nat)_[a-z0-9_]+\b\)?/g, "").trim() || (proposition ? "Voici ma proposition." : "");
       if (!reponse) throw new Error("réponse vide");
       const { data, error } = await sb.from("messages").insert([
         { conversation_id: conversation, role: "user", texte, sortie_id: sortie, proposition: null },
