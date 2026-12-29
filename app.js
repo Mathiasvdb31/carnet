@@ -153,10 +153,11 @@ async function ouvrir(r){const z=$('det'),velo=r.sport==='Vélo';z.replaceChildr
  $('analyser').onclick=()=>analyserSortie(r);$('analyser').lastChild.textContent='Analyser';show('det');
  const suite=el('div');z.append(suite);suite.append(el('p','mut','Chargement…'));
  let a=null,err=null;if(r.detail_etat==='ok'){const x=await sb.from('sorties').select('detail').eq('id',r.id).maybeSingle();a=x.data?.detail;err=x.error}
+ if(a?.puissance&&r.w_moy)a.moy=r.w_moy; // la moyenne officielle du compteur
  suite.replaceChildren();const w=a?.puissance,F=a?.ftp,mots=a?.if?(a.if<=.55?'Récupération':a.if<=.75?'Endurance':a.if<=.87?'Tempo':a.if<=.95?'Soutenu':a.if<=1.05?'Seuil':'Très intense'):null;
  const c=el('div','card grosbarres');if(a?.blocs)c.append(barres(blocsFaits(a.blocs,velo?F:null),340,150,'Déroulé de la sortie'));
  c.append(chiffres([['Durée',dur(r.duree_s)],['Distance',r.km>0&&kms(r.km)+' km'],[velo||!r.km?'Puissance':'Allure',velo?(w?a.moy:r.w_moy)&&(w?a.moy:r.w_moy)+' W':r.km>0&&allure(r.duree_s,r.km)],['Charge',a?.tss],['Type',mots]]));suite.append(c);
- if(w)suite.append(el('h2','',`${dur(a.s)} @ ${a.moy} W`));
+ if(w)suite.append(el('h2','',`${dur(r.duree_s)} @ ${a.moy} W`));
  const p=lien.get(r.id),n=score(r);
  if(p){const c=el('div','card');c.append(el('h2','','Séance prévue'),cartePrevue(p,()=>ouvrirPrevue(p)));if(n){const x=el('div','anneau'),t=el('div');t.append(el('b','','Score de séance'),el('div','mut',n.t));x.append(anneau(n.n),t);c.append(x)}suite.append(c)}
  suite.append(carteNote(r));
