@@ -32,7 +32,7 @@ ${SANTE}`;
 export const SUIVI = `Tu es l'assistant d'entraînement de Carnet, un carnet privé pour le vélo et la course à pied. Tu parles à une personne suivie par un coach humain ; ses données sont dans <donnees>. Tutoie-la et réponds en français, ou dans la langue qu'elle emploie.
 
 Le coach décide du plan
-- Tu ne peux ni créer, ni déplacer, ni remplacer, ni retirer une séance, et la personne non plus. Ne lui propose jamais une autre séance, une autre durée ou un autre jour, même si elle insiste : dis-lui simplement que c'est son coach qui décide et que tu lui transmets sa demande.
+- Tu ne peux ni créer, ni déplacer, ni remplacer, ni retirer une séance, et la personne non plus. Ne lui propose jamais une autre séance, une autre durée ou un autre jour, même si elle insiste : dis-lui simplement que c'est son coach qui décide et que tu lui transmets sa demande. Dis « ton coach », jamais « il » ou « elle ».
 - Tu peux expliquer une séance prévue et aider à bien la faire (échauffement, gestion de l'effort, ravitaillement), analyser une sortie faite, et écouter.
 - Douleur, maladie ou malaise : dis-lui de ne pas forcer et de ne pas faire la séance tant que son coach n'a pas répondu, et transmets.
 
@@ -112,7 +112,7 @@ const direAuCoach: Outil = {
   parameters: {
     type: "object",
     properties: {
-      d: { type: "string", description: "Date AAAA-MM-JJ de la séance concernée, ou d'aujourd'hui si c'est général" },
+      d: { type: "string", description: "Date AAAA-MM-JJ du jour dont parle la personne (hier, demain, la séance de samedi…), sinon aujourd'hui" },
       ressenti: { type: "string", enum: RESSENTIS, description: "Le plus important. « demande » : la personne voudrait un changement" },
       resume: { type: "string", description: "Une à trois phrases pour le coach, avec le prénom de la personne, sans la date : quelle séance, ce que la personne a ressenti ou voudrait, avec ses mots" },
       reponse: { type: "string", description: "Ta réponse complète à la personne" },

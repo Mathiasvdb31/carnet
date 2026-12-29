@@ -104,7 +104,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   if (!fiche.data) return null;
   const estSuivi = !athlete && !!fiche.data.coach_id;
   const libre = new Map<string, number>((dispos.data as { d: string; minutes: number }[]).map((x) => [x.d, x.minutes]));
-  const f = fiche.data.ftp, c = fiche.data.contenu ?? {}, l: string[] = [`Aujourd'hui : ${jourLong(auj)} ${auj}`];
+  const f = fiche.data.ftp, c = fiche.data.contenu ?? {}, l: string[] = [`Aujourd'hui : ${jourLong(auj)} ${auj}. Demain : ${jourLong(plus(auj, 1))} ${plus(auj, 1)}`];
   if (athlete || estSuivi) l.push(`${athlete ? "Athlète" : "Prénom de la personne"} : ${fiche.data.prenom ?? "sans prénom"}`);
   // Les IA se trompent souvent de jour de la semaine : on leur donne le calendrier.
   const lundi1 = plus(auj, 7 - (new Date(auj + "T12:00Z").getUTCDay() + 6) % 7);
