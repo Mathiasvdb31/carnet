@@ -32,7 +32,7 @@ async function modeles(cle: string): Promise<string[]> {
 }
 
 // Le raisonnement interne n'est ni affiché ni enregistré.
-const reglages = (m: string) => /qwen/i.test(m) ? { reasoning_effort: "low", reasoning_format: "hidden" } : /gpt-oss/i.test(m) ? { reasoning_effort: "low", include_reasoning: false } : {};
+const reglages = (m: string, plan: boolean) => /qwen/i.test(m) ? { reasoning_effort: "low", reasoning_format: "hidden" } : /gpt-oss/i.test(m) ? { reasoning_effort: plan ? "medium" : "low", include_reasoning: false } : {};
 const sansPensee = (s: string) => {
   const t = s.replace(/<think>[\s\S]*?(<\/think>\s*|$)/g, "");
   // Une balise peut arriver en morceaux : on attend la suite avant d'afficher.
@@ -79,13 +79,16 @@ async function flux(cle: string, corps: Record<string, unknown>, dire: (t: strin
   return { texte: dit, appels: appels.filter((a) => a?.nom), fin };
 }
 
-export async function demander(cle: string, messages: Message[], outils: Outil[], dire: (t: string) => void) {
+export async function demander(cle: string, messages: Message[], outils: Outil[], dire: (t: string) => void, plan = false) {
   const erreurs: IaErreur[] = [];
-  for (const model of await modeles(cle)) {
-    for (const extra of [reglages(model), {}]) {
+  let noms = await modeles(cle);
+  // Un plan est long à écrire : d'abord un modèle dont la limite gratuite le permet.
+  if (plan) noms = [...noms].sort((a, b) => +/gpt-oss-120b/.test(b) - +/gpt-oss-120b/.test(a));
+  for (const model of noms) {
+    for (const extra of [reglages(model, plan), {}]) {
       try {
         const x = await flux(cle, {
-          model, messages, max_completion_tokens: 2500, temperature: 0.4, ...extra,
+          model, messages, max_completion_tokens: plan ? 3500 : 2500, temperature: plan ? 0.2 : 0.4, ...extra,
           tools: outils.map((f) => ({ type: "function", function: f })), tool_choice: "auto",
         }, dire);
         if (!x.texte && !x.appels.length) throw new IaErreur(502, "réponse vide");
