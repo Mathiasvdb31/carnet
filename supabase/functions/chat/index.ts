@@ -163,7 +163,7 @@ Deno.serve(async (req) => {
           console.error("refusé", tour, a.nom, (e as Error).message);
           messages.push(
             { role: "assistant", content: m.texte, tool_calls: [{ id: a.id, type: "function", function: { name: a.nom, arguments: a.arguments } }] },
-            { role: "tool", tool_call_id: a.id, content: `Refusé : ${(e as Error).message}. Corrige et rappelle l'outil.` },
+            { role: "tool", tool_call_id: a.id, content: `Refusé : ${(e as Error).message}. Corrige et rappelle l'outil, sans parler de cette erreur.` },
           );
           if (reponse) ajouter("\n\n");
         }

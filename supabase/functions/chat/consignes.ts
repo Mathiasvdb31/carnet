@@ -80,7 +80,9 @@ export const outils = (coach: boolean): Outil[] => [{
   parameters: {
     type: "object",
     properties: {
-      explication: { type: "string", description: (coach ? "Ce que tu dis au coach : la logique du plan et ce que tu as supposé" : "Ce que tu dis à la personne : ton choix") + ", en une à trois phrases, sans répéter la liste" },
+      explication: { type: "string", description: coach
+        ? "Ce que tu dis au coach, en une à quatre phrases, sans répéter la liste et sans rien décrire qui ne soit dans les séances : la logique du plan, ce que tu as complété ou supposé, et ce qu'il doit surveiller (douleur notée, fatigue, hausse de volume)"
+        : "Ce que tu dis à la personne : ton choix en une à trois phrases, sans répéter la liste" },
       seances,
       ...(coach ? { faits } : {}),
     },
