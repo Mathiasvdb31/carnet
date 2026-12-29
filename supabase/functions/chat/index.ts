@@ -81,6 +81,15 @@ function messageErreur(e: unknown): string {
   return "Le chat ne répond pas pour le moment. Réessaie dans un moment.";
 }
 
+// Une clé Groq commence par « gsk_ » : on la reconnaît même si le secret porte un autre nom.
+function cleGroq(): string | undefined {
+  const env = Deno.env.toObject();
+  const cle = env.GROQ_API_KEY?.trim() || Object.values(env).map((v) => v.trim()).find((v) => /^gsk_\w{20,}$/.test(v));
+  // Pour le diagnostic : les noms seulement, jamais les valeurs.
+  if (!cle) console.error("clé absente, secrets présents :", Object.keys(env).filter((n) => !/^(SUPABASE|SB_|DENO)/.test(n)).map((n) => /gsk_/i.test(n) ? "(clé mise à la place du nom)" : n).join(", "));
+  return cle;
+}
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
@@ -101,7 +110,7 @@ Deno.serve(async (req) => {
   let conversation: string | null = c.conversation ?? null;
   const sortie: string | null = c.sortie ?? null;
 
-  const cle = Deno.env.get("GROQ_API_KEY")?.trim();
+  const cle = cleGroq();
   if (!cle) return json({ erreur: "Le chat n'est pas encore activé : il manque la clé." }, 503);
 
   let messages: Message[];
