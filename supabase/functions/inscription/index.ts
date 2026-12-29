@@ -13,7 +13,7 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
   auth: { persistSession: false, autoRefreshToken: false },
 });
 const texte = (x: unknown, max: number) => typeof x === "string" ? x.trim().replace(/\s+/g, " ").slice(0, max) : "";
-const PERIME = "Ce lien a déjà servi ou n'est plus valable. Demande un nouveau lien à ton coach.";
+const PERIME = "Ce lien n'est plus valable. Demande le nouveau lien à ton coach.";
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: cors });
@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
   if (!inv.pour && !prenom) return json({ erreur: "Indique ton prénom." }, 400);
   if (!inv.pour && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ erreur: "Vérifie ton adresse e-mail." }, 400);
 
-  // Le lien est bloqué avant de créer le compte : deux envois en même temps n'en font qu'un.
+  // Un lien personnel est bloqué avant de servir : deux envois en même temps n'en font qu'un. Le lien commun d'un coach reste ouvert.
   const { data: pris } = await db.rpc("invitation_prendre", { p_jeton: jeton });
   if (pris !== true) return json({ erreur: PERIME }, 404);
   const refus = async (erreur: string, status = 400) => { await db.rpc("invitation_rendre", { p_jeton: jeton }); return json({ erreur }, status); };

@@ -17,6 +17,8 @@ async function accueillir(){const f=$('if'),t=$('inv-t'),z=$('inv-info'),deja=$(
  const partage=`${i.coach} verra tes sorties, tes notes, ton plan et ton profil, et pourra modifier ton plan. Carnet ne lui montre pas tes conversations avec le chat. Tu peux arrêter le partage quand tu veux.`;
  if(user&&!i.nouveau_mdp){const{data}=await sb.from('sportifs').select('est_coach').maybeSingle();
   if(data?.est_coach){t.textContent='Ce lien est pour ton athlète. Envoie-le sans l\'utiliser.';z.append(entrerB);return}
+  // Le lien commun sert aussi à revenir : pas de question à qui partage déjà avec ce coach.
+  const{data:c}=await sb.rpc('mon_coach');if(c&&c===i.coach){finInvitation();show('sem');return}
   t.textContent=`${i.coach} t'invite à partager ton carnet.`;z.append(el('p','mut',partage),bouton('noir','Accepter',async e=>{e.currentTarget.disabled=true;const{error}=await sb.rpc('rejoindre',{p_jeton:invitation});if(error){t.textContent='Le lien n\'a pas fonctionné. Demande un nouveau lien.';return}finInvitation();show('sem');refresh()}),entrerB);return}
  f.hidden=false;$('if-n').hidden=i.nouveau_mdp;$('if-go').textContent=i.nouveau_mdp?'Changer mon mot de passe':'Créer mon carnet';$('imsg').textContent='';
  t.textContent=i.nouveau_mdp?`${i.prenom}, choisis ton nouveau mot de passe.`:`${i.coach} t'invite dans Carnet, ton carnet d'entraînement.`;
@@ -39,10 +41,11 @@ function ouvrirAthlete(a){vu={id:a.user_id,prenom:a.prenom,nom:a.nom};D=VIDE();s
 function fermerAthlete(){vu=null;D=VIDE();semaines=8;ouvertes.clear();try{const c=JSON.parse(localStorage.getItem(CACHE));if(c?.qui===user.id)D={...VIDE(),...c.D}}catch{}draw();refresh()}
 $('ath-retour').onclick=()=>{fermerAthlete();show('ath');chargerAthletes()};
 
-async function creerLien(z,pour){z.replaceChildren(el('p','mut','Création du lien…'));const{data,error}=await sb.rpc('inviter',pour?{p_pour:pour.id}:{});if(error){z.replaceChildren(el('p','mut','Le lien n\'a pas été créé. Réessaie.'));return}
- const url=location.origin+location.pathname+'#invitation='+data,texte=pour?'Voici le lien pour choisir un nouveau mot de passe dans Carnet :':'Voici ton carnet d\'entraînement. Ouvre ce lien dans Safari (ou Chrome) et crée ton compte :',m=el('div','mut',pour?`Valable 2 jours, une seule fois. Envoie-le uniquement à ${pour.prenom}.`:'Valable 14 jours, pour une seule personne. Un nouveau lien par athlète.');m.setAttribute('role','status');
- const c=carte('Lien prêt',m);if(navigator.share)c.append(bouton('noir','Envoyer le lien',()=>navigator.share({text:texte,url}).catch(()=>{}),'partage'));
- c.append(bouton(navigator.share?'alt':'noir','Copier le lien',async()=>{try{await navigator.clipboard.writeText(texte+' '+url);m.textContent='Lien copié : colle-le dans ton message.'}catch{m.textContent=url}}));z.replaceChildren(c)}
+async function creerLien(z,pour,nouveau){z.replaceChildren(el('p','mut',pour||nouveau?'Création du lien…':'Un instant…'));const{data,error}=await sb.rpc('inviter',pour?{p_pour:pour.id}:{p_nouveau:!!nouveau});if(error){z.replaceChildren(el('p','mut','Le lien n\'a pas été créé. Réessaie.'));return}
+ const url=location.origin+location.pathname+'#invitation='+data,texte=pour?'Voici le lien pour choisir un nouveau mot de passe dans Carnet :':'Voici ton carnet d\'entraînement. Ouvre ce lien dans Safari (ou Chrome) et crée ton compte :',m=el('div','mut',pour?`Valable 2 jours, une seule fois. Envoie-le uniquement à ${pour.prenom}.`:'Toujours le même, pour toutes les personnes que tu invites. Celui qui l\'a peut créer un compte et apparaît dans ta liste.');m.setAttribute('role','status');
+ const c=carte(pour?'Lien prêt':nouveau?'Ton nouveau lien':'Ton lien d\'invitation',m);if(navigator.share)c.append(bouton('noir','Envoyer le lien',()=>navigator.share({text:texte,url}).catch(()=>{}),'partage'));
+ c.append(bouton(navigator.share?'alt':'noir','Copier le lien',async()=>{try{await navigator.clipboard.writeText(texte+' '+url);m.textContent='Lien copié : colle-le dans ton message.'}catch{m.textContent=url}}));
+ if(!pour){const b=bouton('alt','Changer de lien');confirmer(b,'Confirmer : l\'ancien lien ne marchera plus',()=>creerLien(z,null,true));c.append(b)}z.replaceChildren(c)}
 $('inviter').onclick=()=>creerLien($('ath-lien'));
 
 // ---- Ce qui change selon la personne ----
