@@ -49,6 +49,15 @@ export function lireDeroule(t: string): Bloc[] {
 export const sansDeroule = (t: string) => t.trim().split(/(?<=[.!?;])\s+/).filter((p) =>
   !(/\d\s*(?:min|mn|s\b|x|×|h\b)/i.test(p) && /\bz(?:one)?\s?[1-7]|échauffement|retour au calme|récup/i.test(p)) || /\d\s*w\b|watt|tr\/min|rpm|cadence|%|pente|côte|montée|allure|\/km|sensation|assis|danseuse|souple/i.test(p)).join(" ");
 
+// Test FTP : toujours le même protocole, écrit ici et pas par l'IA. Les efforts longs sont « libres » dans le fichier home trainer.
+export const estTest = (s: { sport?: string; titre?: unknown }) => s?.sport === "Vélo" && typeof s.titre === "string" && /\btest\b/i.test(s.titre) && /\bftp\b/i.test(s.titre);
+const TEST = { duree_min: 60, deroule: "12Z2 3x(1Z4 1Z1) 2Z2 5Z5 7Z1 20Z4 8Z1", detail: `But : mesurer ta FTP, la puissance que tu peux tenir environ une heure. Elle règle toutes tes zones.
+Viens en forme, bois, et mets un ventilateur.
+D'abord 5 min très fort pour fatiguer les jambes, puis 7 min tranquille.
+Ensuite le vrai test : 20 min à fond, le plus régulier possible. Pars un peu en dessous de ce que tu penses tenir, et donne tout dans les 5 dernières minutes.
+Après, note ici ta puissance moyenne des 20 min : Carnet calcule ta FTP et tes zones.
+Douleur ou malaise : tu arrêtes.` };
+
 export function seanceTexte(s: Seance & { origine?: string }, max = 260) {
   const min = s.blocs?.reduce((a, b) => a + b.min, 0);
   return `${s.d} (${jourLong(s.d)}) ${s.sport} : ${s.titre}${s.origine === "coach" || s.origine === "nolio" ? " (donnée par son coach)" : ""}${s.detail && max ? ` — ${coupe(s.detail.replace(/\s*\n\s*/g, " / "), max)}` : ""}${min ? ` ; ${duree(min * 60)}, déroulé ${versDeroule(s.blocs!)}` : ""}`;
@@ -91,12 +100,12 @@ export async function sortieDetail(sb: SupabaseClient, id: string): Promise<stri
 }
 
 // moyenne : secondes par semaine sur 4 semaines ; longues : plus longue sortie récente par sport.
-export type Lu = { texte: string; suivi: boolean; dispos: Map<string, number>; moyenne: number; longues: Map<string, number>; douleur: boolean };
+export type Lu = { texte: string; suivi: boolean; dispos: Map<string, number>; moyenne: number; longues: Map<string, number>; douleur: boolean; ftp: number | null; testPrevu: boolean };
 
 export async function donnees(sb: SupabaseClient, conversation: string | null, athlete: string | null = null): Promise<Lu | null> {
   const auj = aujourdhui(), lire = (t: string, c: string) => athlete ? sb.rpc("athlete_" + t, { p: athlete }).select(c) : sb.from(t).select(c);
   const [fiche, sorties, prevues, props, suivi, dispos, retours] = await Promise.all([
-    athlete ? sb.rpc("athlete_fiche", { p: athlete }).maybeSingle() : sb.from("sportifs").select("prenom,ftp,contenu,infos,memoire,coach_id").maybeSingle(),
+    athlete ? sb.rpc("athlete_fiche", { p: athlete }).maybeSingle() : sb.from("sportifs").select("prenom,ftp,ftp_le,contenu,infos,memoire,coach_id").maybeSingle(),
     lire("sorties", "d,debut,sport,source,km,duree_s,deplus,w_moy,w_norm,note,tss:detail->tss,np:detail->np")
       .gte("d", plus(auj, -56)).order("d", { ascending: false }).order("debut", { ascending: false }).limit(200),
     lire("prevues", "id,d,sport,titre,detail,blocs,origine").eq("masquee", false).gte("d", plus(auj, -7)).lte("d", plus(auj, athlete ? 42 : 21)).order("d").order("id"),
@@ -117,7 +126,9 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   const lundi1 = plus(auj, 7 - (new Date(auj + "T12:00Z").getUTCDay() + 6) % 7);
   l.push("Calendrier" + (athlete || estSuivi ? libre.size ? " (entre parenthèses, la disponibilité donnée par l'athlète ; sans parenthèses : pas dit)" : " (disponibilités : pas encore données par l'athlète)" : "") + " : " + Array.from({ length: athlete ? 35 : 21 }, (_, n) => plus(auj, n)).map((d) => (d === lundi1 ? "[semaine prochaine] " : d === plus(lundi1, 7) ? "[semaine suivante] " : "") + `${jourLong(d).slice(0, 3)} ${d.slice(5)}${libre.has(d) ? ` (${dispoTexte(libre.get(d)!)})` : ""}`).join(", "));
 
-  if (f) l.push(`FTP vélo : ${f} W. Zones de puissance : ` + BORNES.map((b, i) => `Z${i + 1} jusqu'à ${Math.round(b * f)} W`).join(", ") + ", Z7 au-delà. Charge = TSS.");
+  const testPrevu = (prevues.data as Seance[]).find((s) => s.d >= auj && estTest(s)), age = fiche.data.ftp_le ? Math.round((Date.parse(auj) - Date.parse(fiche.data.ftp_le)) / 864e5) : null;
+  if (!f && athlete) l.push("FTP vélo : INCONNUE" + (testPrevu ? `, test prévu le ${testPrevu.d}.` : ", aucun test prévu."));
+  if (f) l.push(`FTP vélo : ${f} W${age === null ? "" : ` (mesurée le ${fiche.data.ftp_le}${age > 60 ? ", ancienne : un nouveau test serait utile" : ""})`}. Zones de puissance : ` + BORNES.map((b, i) => `Z${i + 1} jusqu'à ${Math.round(b * f)} W`).join(", ") + ", Z7 au-delà. Charge = TSS.");
   for (const k of ["profil", "objectifs"]) {
     const p = c[k];
     if (!p) continue;
@@ -159,7 +170,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   l.push("\nSorties des 4 dernières semaines :\n" + (recentes.map((r) => "- " + sortieLigne(r)).join("\n") || "Aucune sortie enregistrée."));
 
   if (props.data?.length) l.push("\nDernière proposition affichée dans cette conversation :\n" + props.data.map((p) => p.acceptee ? "- acceptée : elle est dans le plan" : "- pas acceptée : " + (p.proposition as Seance[]).map((s) => seanceTexte(s)).join(" | ")).join("\n"));
-  return { texte: l.join("\n"), suivi: estSuivi, dispos: libre, moyenne: quatre, longues, douleur };
+  return { texte: l.join("\n"), suivi: estSuivi, dispos: libre, moyenne: quatre, longues, douleur, ftp: f ?? null, testPrevu: !!testPrevu };
 }
 
 // Ce qu'un coach relirait à deux fois : hors disponibilités, volume ou séance qui montent trop vite, intensité malgré une douleur.
@@ -172,7 +183,7 @@ export function aRevoir(l: Seance[], lu: Lu, aujourdhuiVoulu = true): string[] {
     if (!aujourdhuiVoulu && s.d === aujourdhui()) r.push(`${nom(s)} : c'est aujourd'hui, commence demain au plus tôt`);
     if ((s.blocs ?? []).reduce((a, b) => a + (b.z >= 4 ? b.min : 0), 0) >= 8) dures.set(lundi, [...(dures.get(lundi) ?? []), s.d]);
     if (m !== undefined && (m === 0 || t > m * 1.05)) r.push(`${nom(s)} : disponibilité ce jour-là, ${dispoTexte(m)}`);
-    if (longue && t > Math.max(longue * 1.25, longue + 15, 45)) r.push(`${nom(s)} : ${duree(t * 60)}, alors que sa plus longue sortie récente en ${s.sport} fait ${duree(longue * 60)}`);
+    if (longue && !estTest(s) && t > Math.max(longue * 1.25, longue + 15, 45)) r.push(`${nom(s)} : ${duree(t * 60)}, alors que sa plus longue sortie récente en ${s.sport} fait ${duree(longue * 60)}`);
     if (lu.douleur && s.sport === "Course" && s.blocs?.some((b) => b.z >= 4)) r.push(`${nom(s)} : intensité en course alors qu'une douleur est notée`);
   }
   for (const [d, j] of dures) if (new Set(j).size > 2) r.push(`semaine du ${d} : ${new Set(j).size} jours durs, deux au plus`);
@@ -199,6 +210,7 @@ export function verifierSeances(x: unknown, corriger = false): Seance[] {
     if (!SPORTS.includes(s.sport)) throw faux("sport inconnu");
     if (typeof s.titre !== "string" || !s.titre.trim() || s.titre.length > 120) throw faux("titre de 1 à 120 caractères");
     if (s.detail != null && (typeof s.detail !== "string" || s.detail.length > 1000)) throw faux("détail trop long");
+    if (estTest(s)) Object.assign(s, TEST, { titre: /\bht\b|trainer/i.test(s.titre) ? "Test FTP HT" : "Test FTP", blocs: undefined });
     let blocs: Bloc[] | null = null;
     if (typeof s.deroule === "string" && s.deroule.trim()) {
       try { s.blocs = lireDeroule(s.deroule); } catch (e) { if (!corriger) throw faux((e as Error).message); }
@@ -214,7 +226,7 @@ export function verifierSeances(x: unknown, corriger = false): Seance[] {
     // L'IA additionne parfois les efforts en plus de la durée voulue.
     const total = blocs?.reduce((a, b) => a + b.min, 0), voulue = Number(s.duree_min);
     if (!corriger && total && voulue > 0 && Math.abs(total - voulue) > Math.max(2, voulue * 0.04)) throw faux(`le déroulé fait ${total} min au lieu de ${voulue} min. Ajuste la partie facile pour arriver à ${voulue} min, efforts compris`);
-    return { d: s.d, sport: s.sport, titre: s.titre.trim(), detail: blocs ? sansDeroule(s.detail ?? "") : (s.detail ?? "").trim(), blocs };
+    return { d: s.d, sport: s.sport, titre: s.titre.trim(), detail: blocs && !estTest(s) ? sansDeroule(s.detail ?? "") : (s.detail ?? "").trim(), blocs };
   }).filter((s) => s !== null).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
   if (!bonnes.length) throw new Error("aucune séance à venir");
   return bonnes;

@@ -4,7 +4,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { COACH, outils, PERSONNE, RESSENTIS, type Role, SUIVI } from "./consignes.ts";
 import { demander, IaErreur, type Message } from "./ia.ts";
-import { aRevoir, donnees, type Lu, type Seance, sortieDetail, verifierSeances } from "./contexte.ts";
+import { aRevoir, donnees, estTest, type Lu, type Seance, sortieDetail, verifierSeances } from "./contexte.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -151,13 +151,21 @@ Deno.serve(async (req) => {
           ajouter(`${secours.dit}\n\n**À vérifier avant d'accepter :**\n${secours.doutes.map((x) => "- " + x).join("\n")}`);
           break;
         }
+        // Certains modèles écrivent l'appel de l'outil dans leur réponse : le plan est repris au lieu d'être montré tel quel.
+        if (controle && !m.appels.length && /"seances"\s*:/.test(m.texte)) {
+          const i = m.texte.indexOf("{"), brut = m.texte.slice(i, m.texte.lastIndexOf("}") + 1);
+          try {
+            JSON.parse(brut);
+            m = { ...m, texte: m.texte.slice(0, i).replace(/[\s`-]+(json\s*)?$/, ""), appels: [{ id: "ecrit", nom: "proposer_plan", arguments: brut }] };
+          } catch { /* illisible : la réponse est renvoyée à l'IA plus bas */ }
+        }
         if (attendu && tour === 0 && !m.appels.some((x) => x.nom === "proposer_plan")) {
           console.error("refusé", tour, "aucune proposition");
           messages.push({ role: "user", content: "Propose-le maintenant avec l'outil proposer_plan, pour que je puisse l'accepter. Seulement si le jour ou l'activité manque, pose une question courte, sans dire que c'est noté." });
           continue;
         }
         if (controle && !m.appels.length) {
-          if (athlete && tour < 2 && ecritUnPlan(texte, m.texte)) {
+          if (athlete && tour < 2 && (ecritUnPlan(texte, m.texte) || /"seances"\s*:/.test(m.texte))) {
             console.error("refusé", tour, "plan écrit dans la réponse");
             messages.push({ role: "assistant", content: m.texte }, { role: "user", content: "Propose ces séances avec l'outil proposer_plan, pour que je puisse les accepter. Vérifie chaque date dans le calendrier." });
             continue;
@@ -192,6 +200,8 @@ Deno.serve(async (req) => {
           if (a.nom !== "proposer_plan" || role === "suivi") throw new Error("outil inconnu");
           const x = JSON.parse(a.arguments);
           const l = verifierSeances(x, tour === 2), doutes = role === "coach" ? aRevoir(l, lu!, /aujourd|ce (soir|midi|matin)|tantôt|maintenant/i.test(texte)) : [];
+          // Sans FTP, les zones ne veulent rien dire : le test passe d'abord, sauf si le coach n'en veut pas.
+          if (role === "coach" && tour < 2 && !lu!.ftp && !lu!.testPrevu && !l.some(estTest) && l.some((s) => s.sport === "Vélo" && s.blocs?.some((b) => b.z >= 3)) && !/(sans|pas (de|besoin d.)) ?(faire )?(de |du |le |un )?test|quand même/i.test(texte)) throw new Error("FTP inconnue. Propose une seule séance de vélo, titrée « Test FTP HT », et note dans « faits » ce que le coach veut faire après le test");
           // Signalé une seule fois : le coach a le droit d'en décider autrement.
           if (doutes.length && !revu && tour < 2) {
             revu = true;

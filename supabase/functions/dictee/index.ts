@@ -12,7 +12,7 @@ const MODELES = ["whisper-large-v3", "whisper-large-v3-turbo"];
 const TYPES: Record<string, string> = { "audio/mp4": "mp4", "audio/x-m4a": "m4a", "audio/webm": "webm", "audio/ogg": "ogg", "audio/wav": "wav", "audio/mpeg": "mp3" };
 const MAX = 6_000_000;
 // Aide à reconnaître les mots du métier et à écrire les chiffres.
-const VOCABULAIRE = "Séance de vélo : 15 min d'échauffement en Z2, puis 5 x 3 min en Z5 avec 2 min de récup. Mercredi, footing de 45 min. Samedi, sortie longue de 2 h 30 avec 2 x 20 min au seuil, à 250 watts. VO2max, tempo, home trainer, fractionné, FTP.";
+const VOCABULAIRE = "Séance HT tempo d'1 h. Une séance HT pour jeudi. Séance de vélo : 15 min d'échauffement en Z2, puis 5 x 3 min en Z5 avec 2 min de récup. Mercredi, footing de 45 min. Samedi, sortie longue de 2 h 30 avec 2 x 20 min au seuil, à 250 watts. VO2max, tempo, home trainer, fractionné, FTP.";
 // Ce que Whisper invente quand il n'entend rien.
 const INVENTE = /sous-titr|amara\.org|soustitreur|merci d'avoir regardé|abonnez-vous|❤/i;
 
@@ -60,7 +60,9 @@ Deno.serve(async (req) => {
     }
     const o = await r.json() as { text?: string; duration?: number; segments?: Segment[] };
     const morceaux = o.segments?.length ? o.segments.filter((s) => !((s.no_speech_prob ?? 0) > 0.6 && (s.avg_logprob ?? 0) < -0.7) && !INVENTE.test(s.text)).map((s) => s.text) : [o.text ?? ""];
-    const texte = morceaux.join("").replace(/\s+/g, " ").trim();
+    const texte = morceaux.join("").replace(/\s+/g, " ").trim()
+      // « HT » (home trainer) s'entend « acheter ».
+      .replace(/\b((?:séances?|entraînements?|sorties?|tests?|FTP|tempo|seuil|fractionné|endurance|VO2max|zone \d|Z\d)(?: en| sur)?) (?:à )?(?:achet(?:er|ée?s?|ez|ait)|achètes?|hache[ -]?t(?:é|er|ée)?|H\.? ?T\.?)(?![\wà-ÿ])/gi, "$1 HT");
     console.log("dictée", model, Math.round(o.duration ?? 0) + " s", texte.length + " caractères");
     if (!texte || INVENTE.test(texte) || VOCABULAIRE.includes(texte)) return json({ erreur: "Je n'ai rien entendu. Réessaie, plus près du micro.", vide: true }, 422);
     return json({ texte: texte.slice(0, 4000) });

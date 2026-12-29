@@ -76,7 +76,7 @@ function semaine(l,rs,ps){const z=el('div','sem'),h=el('button'),g=el('div'),s=e
  if(fait||fin<auj())bout(dur(fait),rs.length?` en ${rs.length} sortie${rs.length>1?'s':''}`:'');if(tss){s.append(' · Charge ');s.append(el('b','',tss))}if(reste)bout(dur(reste),fait?' encore prévues':' prévues');if(!s.childNodes.length){const n=ps.filter(p=>p.sport!=='Repos'&&!p.masquee).length;s.textContent=n?n+(n>1?' séances prévues':' séance prévue'):'Rien pour le moment'}
  const libres=vu?D.dispos.filter(x=>x.d>=auj()&&x.d>=l&&x.d<=fin&&x.minutes).length:0;if(libres)s.append(` · ${libres} jour${libres>1?'s':''} dispo`);
  h.type='button';h.setAttribute('aria-expanded',ouverte);g.append(el('h2','',nomSemaine(l)),s);h.append(g,icone('bas'));h.onclick=()=>{ouvertes.set(l,!ouverte);draw()};z.append(h,corps);if(!ouverte)return z;if(PC.matches)corps.className='sept';
- for(let d=l;d<=fin;d=plusJ(d,1)){const c=[...rs.filter(r=>r.d===d).sort((a,b)=>(a.debut||'')<(b.debut||'')?-1:1).map(r=>carteSortie(r)),...ps.filter(p=>p.d===d&&!realisee.has(p.id)&&!(p.sport==='Repos'&&d<auj())).map(p=>cartePrevue(p))];
+ for(let d=l;d<=fin;d=plusJ(d,1)){const c=[...rs.filter(r=>r.d===d).sort((a,b)=>(a.debut||'')<(b.debut||'')?-1:1).map(r=>carteSortie(r)),...ps.filter(p=>p.d===d&&(!realisee.has(p.id)||testANoter(p))&&!(p.sport==='Repos'&&d<auj())).flatMap(p=>[cartePrevue(p),...(estHT(p)&&pourTrainer(p)&&d>=auj()&&!realisee.has(p.id)?[lienHT(p)]:[])])];
   if(PC.matches){if(D.fiche&&d>=auj()&&!suivi()){const b=el('button','plusjour');b.type='button';b.setAttribute('aria-label','Prévoir une séance le '+longue(d));b.append(icone('plus'));b.onclick=()=>editer(null,d);c.push(b)}corps.append(jour(d,c))}
   else if(c.length)corps.append(jour(d,c));else if(vu&&d>=auj()&&dispo(d)){const b=el('button','card mut libre','Prévoir une séance');b.type='button';b.prepend(icone('plus'));b.onclick=()=>editer(null,d);corps.append(jour(d,[b]))}else if(actuelle&&d===auj())corps.append(jour(d,[el('div','card mut','Rien de prévu aujourd\'hui.')]))}
  return z}
@@ -113,9 +113,9 @@ function garder(){if(vu)return;try{localStorage.setItem(CACHE,JSON.stringify({qu
 async function tout(){const l=[];for(let i=0;;i+=1000){const{data,error}=await lire('sorties','id,source,d,debut,sport,nom,km,duree_s,deplus,w_moy,w_norm,w_max,cadence,note,detail_etat,tss:detail->tss,fi:detail->if').order('d',{ascending:false}).order('debut',{ascending:false,nullsFirst:false}).order('id').range(i,i+999);if(error)throw error;l.push(...data);if(data.length<1000)return l}}
 const horsLigne=()=>$('sync-t').textContent='Hors ligne : dernières données enregistrées.';
 async function refresh(){if(!user)return;const n=++charge,qui=user.id,v=vu;if(!navigator.onLine){horsLigne();return}
- try{const rien={data:null},[a,b,o,k,c,p,u,di,re]=await Promise.all([v?sb.rpc('athlete_fiche',{p:v.id}).maybeSingle():sb.from('sportifs').select('prenom,nom,ftp,contenu,infos,memoire,est_coach,coach_id').maybeSingle(),v?rien:sb.from('garmin_sync').select('historique_fini,dernier_succes,erreur').maybeSingle(),v?rien:sb.from('nolio_sync').select('nb,dernier_succes,erreur').maybeSingle(),v?rien:sb.rpc('mon_coach'),tout(),lire('prevues','id,d,sport,titre,detail,blocs,origine,masquee').gte('d',plusJ(auj(),-180)).order('d').order('id'),v?sb.from('suivis').select('memoire').eq('athlete_id',v.id).maybeSingle():rien,lire('dispos','d,minutes').gte('d',lundi(auj())).order('d'),lire('retours','id,d,ressenti,texte,maj_le,lu_le').gte('d',plusJ(auj(),-30)).order('d',{ascending:false})]);
+ try{const rien={data:null},[a,b,o,k,c,p,u,di,re]=await Promise.all([v?sb.rpc('athlete_fiche',{p:v.id}).maybeSingle():sb.from('sportifs').select('prenom,nom,ftp,ftp_le,contenu,infos,memoire,est_coach,coach_id').maybeSingle(),v?rien:sb.from('garmin_sync').select('historique_fini,dernier_succes,erreur').maybeSingle(),v?rien:sb.from('nolio_sync').select('nb,dernier_succes,erreur').maybeSingle(),v?rien:sb.rpc('mon_coach'),tout(),lire('prevues','id,d,sport,titre,detail,blocs,origine,masquee').gte('d',plusJ(auj(),-180)).order('d').order('id'),v?sb.from('suivis').select('memoire').eq('athlete_id',v.id).maybeSingle():rien,lire('dispos','d,minutes').gte('d',lundi(auj())).order('d'),lire('retours','id,d,ressenti,texte,maj_le,lu_le').gte('d',plusJ(auj(),-30)).order('d',{ascending:false})]);
   const e=a.error||b.error||o.error||k.error||p.error||u.error||di.error||re.error;if(e)throw e;if(n!==charge||user?.id!==qui||vu!==v)return;
-  if(v&&!a.data){fermerAthlete();show('ath');chargerAthletes();return}D={fiche:a.data,sync:b.data,nolio:o.data,coach:k.data,suivi:u.data,sorties:c,prevues:p.data,dispos:di.data,retours:re.data,minis:D.minis};garder();draw();pastille();
+  if(v&&!a.data){fermerAthlete();show('ath');chargerAthletes();return}D={fiche:a.data,sync:b.data,nolio:o.data,coach:k.data,suivi:u.data,sorties:c,prevues:p.data,dispos:di.data,retours:re.data,minis:D.minis};garder();draw();pastille();ouvrirLien();
   if(!a.data)$('futur').replaceChildren(el('div','card mut',"Ton compte n'est pas encore activé."))}
  catch(e){if(n===charge)horsLigne()}}
 
@@ -155,9 +155,10 @@ function chiffres(l){const c=el('div','chiffres');l.forEach(([n,v])=>{if(v==null
 function confirmer(b,sur,f){let arme=false;b.onclick=()=>{if(!arme){arme=true;b.textContent=sur;return}f(b)}}
 function ouvrirPrevue(p){const z=$('det'),s=prevSec(p);z.replaceChildren(...entete(ICONES[p.sport]||'autre',p.titre,p.sport+' · séance prévue'+(vu?{coach:' par toi',chat:' avec le chat',moi:' par l\'athlète',nolio:' dans son calendrier relié'}[p.origine]||'':{coach:' par ton coach',nolio:' par ton coach'}[p.origine]||''),longue(p.d)));if(p.masquee)z.append(el('p','mut','Cette séance a été retirée du plan ou remplacée. En l\'enregistrant à nouveau, tu la remets.'));
  if(s){const c=el('div','card grosbarres');c.append(barres(blocsPrevus(p.blocs),340,150,'Déroulé prévu'),chiffres([['Durée',dur(s)],['Charge estimée',p.sport==='Vélo'&&prevCharge(p)]]));z.append(c)}
- if(p.detail)z.append(el('div','card texte',p.detail));
+ const ht=estHT(p)||estTest(p);if(p.detail){const c=el('div','card');if(ht)c.append(el('h2','','Explication'));c.append(el('div','texte',p.detail));z.append(c)}
+ if(estTest(p)&&!p.masquee)z.append(carteTest(p));if(ht&&pourTrainer(p))z.append(carteTrainer(p));
  if(s){const c=el('div','card');c.append(el('h2','','Déroulé'));let i=0;const u=el('ol');while(i<p.blocs.length){const b=p.blocs[i];let t=`${dec(b.min).replace(',0','')} min en Z${b.z} · ${NOMS_Z[b.z-1]}`;if(ftp()&&p.sport==='Vélo')t+=` (${b.z===1?'moins de '+Math.round(BORNES[0]*ftp()):b.z===7?'plus de '+Math.round(BORNES[5]*ftp()):Math.round(BORNES[b.z-2]*ftp())+' à '+Math.round(BORNES[b.z-1]*ftp())} W)`;u.append(el('li','',t));i++}c.append(u);z.append(c)}
- if(pourTrainer(p))z.append(carteTrainer(p));
+ if(pourTrainer(p)&&!ht)z.append(carteTrainer(p));
  if(p.origine!=='nolio'&&!suivi()&&(vu||p.origine!=='coach')){const m=el('button','alt','Modifier');m.type='button';m.onclick=()=>editer(p);z.append(m)}
  const b=el('button','alt','Retirer du plan');b.type='button';confirmer(b,'Confirmer : retirer du plan',async()=>{const{error}=await sb.rpc('deprevoir',{p_id:p.id});if(error){b.textContent='Échec, réessaie';return}show(avant);refresh()});if(!suivi()&&(!p.masquee||p.origine==='coach'))z.append(b);
  $('analyser').onclick=()=>{chatVide();show('chat');$('ch-t').value=`À propos de la séance « ${p.titre} » du ${longue(p.d)} : `;$('ch-t').focus()};$('analyser').lastChild.textContent='En parler';show('det')}
@@ -202,7 +203,7 @@ function lecture(a){const l=[];
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v12';let saisie=0,neuve=false;
+const VERSION='carnet-v13';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&!dictee&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;
