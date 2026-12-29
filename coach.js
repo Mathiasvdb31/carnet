@@ -30,7 +30,7 @@ $('if').onsubmit=async e=>{e.preventDefault();const b=$('if-go'),mdp=$('i-pw').v
 
 // ---- Liste des athlètes ----
 const complet=a=>[a.prenom,a.nom].filter(Boolean).join(' ');
-function viderCoach(){$('nav-ath').hidden=true;$('ath-l').replaceChildren();$('ath-lien').replaceChildren();$('nav-neuf').hidden=true;['pro-infos','pro-nolio','pro-compte','accueil','retours'].forEach(i=>{$(i).replaceChildren();$(i).cle=null})}
+function viderCoach(){$('nav-ath').hidden=true;$('ath-l').replaceChildren();$('ath-lien').replaceChildren();$('nav-neuf').hidden=true;['bord','ana','pro-infos','pro-nolio','pro-compte','accueil','retours'].forEach(i=>{$(i).replaceChildren();$(i).cle=null})}
 async function chargerAthletes(){const z=$('ath-l');if(!z.childNodes.length)z.append(el('p','mut','Chargement…'));const{data,error}=await sb.rpc('mes_athletes');
  if(error){z.replaceChildren(el('p','mut','Liste indisponible. Vérifie ta connexion.'));return}
  if(!data.length){z.replaceChildren(el('div','card mut','Personne pour le moment. Touche « Inviter un athlète » et envoie le lien : dès que la personne crée son compte, elle apparaît ici.'));return}
@@ -55,8 +55,8 @@ function dessinerCoach(){const f=D.fiche;$('accueil').hidden=!!vu;$('barre-moi')
  const[,q,a,o]=$('puces').children;q.hidden=!f||!(vu||f.coach_id);a.hidden=!!vu;o.textContent=vu?'Profil':'Objectifs';$('prevoir').hidden=!f||suivi();$('prep').hidden=!f||!vu;$('prep').lastChild.textContent='Préparer ses séances avec l\'IA';$('prevoir').lastChild.textContent=vu?'Prévoir une séance pour '+vu.prenom:'Prévoir une séance';
  $('add-fit').hidden=!!D.sync;$('add-t').textContent=D.sync?'Tes sorties Garmin arrivent seules. Ajoute ici ce qui n\'est pas sur Garmin.':'Ajoute ta sortie avec son fichier, ou à la main plus bas.';
  dessinerDispos();dessinerRetours();if(!f)return;const obj=$('s-obj');
- if(vu){obj.replaceChildren();formInfos(obj,true);return}
- if(!f.contenu?.objectifs){obj.append(el('h1','','Objectifs'),el('div','card texte',f.infos?.objectif||'Pas encore d\'objectif. Dis-le au chat ou écris-le dans ton profil.'),bouton('alt','Modifier mon profil',()=>show('pro')))}
+ if(vu){obj.replaceChildren();const b=el('div');obj.append(b);tableauDeBord(b);formInfos(obj,true);return}
+ if(!f.contenu?.objectifs){obj.append(el('h1','','Objectifs'),el('div','card texte',f.infos?.objectif||'Pas encore d\'objectif. Dis-le au chat ou écris-le dans ton profil.'),bouton('alt','Modifier mon profil',()=>pageAna('infos',null,()=>show(dernierCal='obj'))))}
  else if(f.infos?.objectif)obj.append(carte('En plus',el('div','texte',f.infos.objectif)));
  formInfos($('pro-infos'));carteNolio();carteCompte();demarrage();dessinerReglages()}
 // Une carte n'est refaite que si ses données ont changé : ce qui est en train d'être écrit reste.
@@ -74,7 +74,6 @@ function formInfos(z,athlete){const f=D.fiche,i=f.infos||{},qui=vu?.id||user.id;
  const retenus=(titre,l,oublier,...x)=>l?.length&&n.push(carte(titre,...x,...l.map(t=>{const d=el('div','retenu'),b=el('button');b.type='button';b.setAttribute('aria-label','Oublier : '+t);b.append(icone('fermer'));b.onclick=async()=>{b.disabled=true;const{error}=await oublier(t);if(error)b.disabled=false;else refresh()};d.append(el('span','',t),b);return d})));
  if(athlete){retenus('Ce que l\'IA a retenu',D.suivi?.memoire,t=>sb.rpc('oublier_athlete',{p:qui,p_fait:t}),el('div','mut','Ce que tu lui as dit sur '+vu.prenom+'. Toi seul le vois.'));const x=el('div'),r=bouton('alt','Retirer de mes athlètes');confirmer(r,'Confirmer : retirer de mes athlètes',async()=>{const{error}=await sb.rpc('retirer_athlete',{p:qui});if(error){r.textContent='Échec, réessaie';return}fermerAthlete();show('ath');chargerAthletes()});
   const q=vu;n.push(carte('Son compte',el('div','mut','Mot de passe oublié ? Envoie un lien pour en choisir un nouveau.'),bouton('alt','Lien de nouveau mot de passe',()=>creerLien(x,q)),x,r));formInfos.garde={qui,k:JSON.stringify([i,f.ftp,D.suivi]),n}}
- else retenus('Ce que le chat a retenu',f.memoire,t=>sb.rpc('oublier',{p_fait:t}));
  z.append(...n)}
 
 const ilya=t=>{const m=Math.round((Date.now()-new Date(t))/6e4);return m<1?'à l\'instant':m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:`il y a ${Math.round(m/1440)} j`};

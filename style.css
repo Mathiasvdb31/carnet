@@ -43,6 +43,21 @@ table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:ta
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.big{font-size:26px;font-weight:700}
 ul,ol{margin:0;padding-left:20px}li{margin-top:6px}
 
+/* Tableau de bord et analyses */
+.entete{display:flex;align-items:center;justify-content:space-between;gap:10px}.entete h2{margin:0;font-size:19px}.entete .rond{margin:-6px -8px -6px 0;color:var(--mut)}
+.six{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 0;margin-top:12px}.six div{font-size:12px;color:var(--mut);padding-left:12px;border-left:1px solid var(--line);white-space:nowrap}.six div:nth-child(3n+1){padding-left:0;border:0}.six b{display:block;font-size:22px;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.25}.six i{font-style:normal;font-weight:400;font-size:12px;color:var(--mut);margin-left:3px;letter-spacing:0}
+.mini .card{display:flex;flex-direction:column;gap:2px;text-align:left;min-width:0}.mini b{font-size:17px;letter-spacing:-.01em;line-height:1.25}.mini svg{margin-top:auto}.mini svg{width:100%;height:34px;padding-top:6px;box-sizing:content-box}
+.annee{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left}.annee b{font-size:18px}.annee .ic{color:var(--mut);width:20px}.plan{margin:4px 0 0}
+.segments{display:flex;width:fit-content;max-width:100%;margin:10px auto 4px;padding:3px;border-radius:18px;background:var(--doux)}.segments button{padding:9px 14px;border-radius:15px;font-size:14px;color:var(--mut);white-space:nowrap}.segments button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:650;box-shadow:var(--ombre)}
+.etat span{display:block}.card>.chiffres:first-child{margin-top:0}.deuxl td{white-space:pre-line;vertical-align:top}.deuxl td:first-child{white-space:nowrap}#ana .card p{margin:0 0 8px}#ana .card p:last-child{margin-bottom:0}#ana .card table+.mut,#ana .plot+.mut{margin-top:10px}
+.touche{cursor:pointer}.legende{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--mut);margin:6px 0 8px}.legende i{width:20px;height:0;border-top:2px solid var(--vio)}.legende .tirets{border-top:2px dashed var(--mut);margin-left:10px}
+.cote{display:flex;align-items:center;gap:12px;width:100%;text-align:left}.cote>div{flex:1;min-width:0}.cote b{display:block;font-size:17px;letter-spacing:-.01em}.cote svg{flex:none;width:86px;height:34px}
+.nommer{display:flex;gap:8px;margin-top:12px}.nommer input{flex:1}.nommer button{flex:none;padding:0 16px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:650}
+.tranches{display:flex;gap:4px;overflow-x:auto;padding-bottom:6px}.tranches>div{flex:1 0 42px;display:flex;flex-direction:column;align-items:center}.tranches span{height:44px;width:100%;display:flex;align-items:flex-end}.tranches i{width:100%;border-radius:4px 4px 0 0}.tranches b{font-size:14px;margin-top:4px;font-variant-numeric:tabular-nums}.tranches small{font-size:11.5px;color:var(--mut);white-space:nowrap}
+.lcote .lt>span{display:block}.lcote .lv b{display:block;color:var(--ink);white-space:nowrap}.lcote .rec{color:var(--ink);font-weight:600}.lcote:first-of-type{margin-top:6px}
+.serie+.serie{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}.serie>b{font-size:18px;letter-spacing:-.01em}.serie .plot{margin-top:10px}.serie p{margin:8px 0 0}.serie summary{padding:12px 0 6px;font-weight:600;cursor:pointer}
+.heures>div{display:grid;grid-template-columns:74px 1fr 56px;gap:8px;align-items:center;margin-top:7px}.heures i{display:block;height:16px;border-radius:0 5px 5px 0;background:var(--vio)}.heures b{text-align:right;font-variant-numeric:tabular-nums}.heures small{color:var(--mut)}
+
 /* Bas d'écran */
 #flotte{position:fixed;left:0;right:0;bottom:var(--kb,0px);z-index:5;padding:26px calc(16px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));pointer-events:none;background:linear-gradient(transparent,var(--bg) 60%)}
 #flotte>*{pointer-events:auto;max-width:528px;margin:0 auto}
