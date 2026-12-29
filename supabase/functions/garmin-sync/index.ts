@@ -3,6 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { unzipSync } from "npm:fflate@0.8.2";
 import { analyser } from "./fit.ts";
+import { monteesDe, rangerCotes } from "./montees.ts";
 import { importer } from "./fichier.ts";
 
 const GARMIN = "https://personal.connectapi.garmin.com";
@@ -28,6 +29,7 @@ async function garmin(chemin: string, token: string, accept = "application/json"
 }
 
 const PAR_PAGE = 100, PAGES = 5, DETAILS = 10;
+const VERSION = 3; // version de l'analyse (« v » dans fit.ts) : une sortie plus ancienne est relue
 const SPORTS: [RegExp, string][] = [
   [/cycling|biking|bmx|ride|cyclocross/, "Vélo"], [/running|run$/, "Course"], [/swimming/, "Natation"],
   [/walking/, "Marche"], [/hiking|mountaineering/, "Randonnée"], [/strength/, "Musculation"], [/ski|snow/, "Ski"],
@@ -95,8 +97,17 @@ async function synchroniser(user_id: string, ftp: number | null, etat: { decalag
     ok(await db.from("garmin_sync").update({ decalage, historique_fini: fini }).eq("user_id", user_id));
   }
 
-  const attente = ok(await db.from("sorties").select("id,garmin_id,essais,sport").eq("user_id", user_id)
-    .eq("detail_etat", "attente").order("d", { ascending: false }).limit(DETAILS))!;
+  // D'abord les sorties récentes, puis celles analysées avant l'arrivée des côtes et des séries, puis l'historique.
+  const champs = "id,garmin_id,essais,sport,d,detail_etat", mois = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const attente = ok(await db.from("sorties").select(champs).eq("user_id", user_id).eq("detail_etat", "attente").gte("d", mois).order("d", { ascending: false }).limit(DETAILS))!;
+  if (attente.length < DETAILS) {
+    attente.push(...ok(await db.from("sorties").select(champs).eq("user_id", user_id).eq("source", "garmin").eq("detail_etat", "ok").lt("essais", 5)
+      .neq("detail->>v", String(VERSION)).order("d", { ascending: false }).limit(DETAILS - attente.length))!);
+  }
+  if (attente.length < DETAILS) {
+    attente.push(...ok(await db.from("sorties").select(champs).eq("user_id", user_id).eq("detail_etat", "attente").lt("d", mois).order("d", { ascending: false }).limit(DETAILS - attente.length))!);
+  }
+  const connues = attente.length ? await monteesDe(db, user_id) : [];
   let analysees = 0;
   // La FTP est celle du vélo : pas de zones ni de charge pour la course.
   for (const s of attente) {
@@ -104,11 +115,15 @@ async function synchroniser(user_id: string, ftp: number | null, etat: { decalag
       const z = new Uint8Array(await (await garmin(`/download-service/files/activity/${s.garmin_id}`, token,
         "application/zip, application/x-zip-compressed, application/octet-stream")).arrayBuffer());
       const f = Object.entries(unzipSync(z)).find(([n]) => /\.fit$/i.test(n));
-      ok(await db.from("sorties").update(f ? { detail: analyser(f[1], s.sport === "Vélo" ? ftp : null), detail_etat: "ok" } : { detail_etat: "sans" }).eq("id", s.id));
+      if (f) {
+        const { cotes, ...detail } = analyser(f[1], s.sport === "Vélo" ? ftp : null, s.sport);
+        await rangerCotes(db, { id: s.id, user_id, d: s.d, sport: s.sport }, cotes, connues);
+        ok(await db.from("sorties").update({ detail, detail_etat: "ok" }).eq("id", s.id));
+      } else ok(await db.from("sorties").update({ detail_etat: "sans" }).eq("id", s.id));
       analysees++;
     } catch (e) {
       console.error("analyse", s.garmin_id, String(e));
-      ok(await db.from("sorties").update({ essais: s.essais + 1, detail_etat: s.essais >= 4 ? "erreur" : "attente" }).eq("id", s.id));
+      ok(await db.from("sorties").update({ essais: s.essais + 1, detail_etat: s.detail_etat === "ok" ? "ok" : s.essais >= 4 ? "erreur" : "attente" }).eq("id", s.id));
       if (e instanceof Erreur && e.message.includes("limite")) break;
     }
   }

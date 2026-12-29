@@ -1,5 +1,8 @@
 // Lecture d'un fichier FIT et calcul de l'analyse de puissance.
-// La fréquence cardiaque et la position ne sont volontairement jamais lues.
+// La fréquence cardiaque n'est volontairement jamais utilisée. La position sert seulement à reconnaître les côtes (voir cotes.ts) et n'est pas gardée.
+import { type Cote, cotes, type Point } from "./cotes.ts";
+import { series } from "./series.ts";
+
 type Def = { num: number; le: boolean; fields: [number, number, number][]; size: number };
 type Msg = Record<number, number>;
 
@@ -99,9 +102,46 @@ export function enBlocs(v: number[], max = 50): number[] {
   return b.flatMap((x) => [x.s, Math.round(x.m)]);
 }
 
-type Point = { w: number; alt: number | null; cad: number; v: number; km: number | null };
+// Meilleure moyenne sur d secondes, dans des morceaux sans pause.
+function meilleure(suites: Point[][], d: number): number {
+  let b = 0;
+  for (const s of suites) {
+    if (s.length < d) continue;
+    let sum = 0;
+    for (let i = 0; i < s.length; i++) { sum += s[i].w; if (i >= d) sum -= s[i - d].w; if (i >= d - 1 && sum > b) b = sum; }
+  }
+  return Math.round(b / d);
+}
+// Fatigue : les meilleurs efforts faits après 1 000, 1 500, 2 000… kJ de travail.
+function apresTravail(suites: Point[][]): Record<string, Record<string, number>> | null {
+  const r: Record<string, Record<string, number>> = {};
+  for (const kj of [1000, 1500, 2000, 2500, 3000]) {
+    let t = 0;
+    const reste: Point[][] = [];
+    for (const s of suites) { let i = 0; while (i < s.length && t < kj * 1000) t += s[i++].w; if (i < s.length) reste.push(s.slice(i)); }
+    if (reste.reduce((a, s) => a + s.length, 0) < 600) break;
+    const m = Object.fromEntries([60, 300, 1200].map((d) => [d, meilleure(reste, d)]).filter(([, w]) => w));
+    if (Object.keys(m).length) r[kj] = m;
+  }
+  return Object.keys(r).length ? r : null;
+}
+// Watts selon la pente : descente, plat, faux plat, côte, forte pente. À plat [secondes, watts, km/h, tr/min] × 5.
+const PENTES = [-0.02, 0.02, 0.05, 0.08, Infinity];
+function selonPente(pts: Point[]): number[] | null {
+  const l = PENTES.map(() => [0, 0, 0, 0, 0]);
+  let a = 0;
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i].km === null || pts[a].km === null || pts[i].alt === null || pts[a].alt === null) { a = i; continue; }
+    const m = (pts[i].km! - pts[a].km!) * 1000;
+    if (m < 100) continue;
+    const p = (pts[i].alt! - pts[a].alt!) / m, x = l[PENTES.findIndex((q) => p < q)];
+    for (let k = a; k < i; k++) { x[0]++; x[1] += pts[k].w; x[2] += pts[k].v; if (pts[k].cad) { x[3] += pts[k].cad; x[4]++; } }
+    a = i;
+  }
+  return l.some((x, i) => i !== 1 && x[0] > 60) ? l.flatMap(([s, w, v, c, n]) => [s, s ? Math.round(w / s) : 0, s ? arr(v / s, 1) : 0, n ? Math.round(c / n) : 0]) : null;
+}
 
-export function analyser(buf: Uint8Array, ftp: number | null) {
+export function analyser(buf: Uint8Array, ftp: number | null, sport = "Vélo") {
   const { laps, records } = lireFit(buf);
   records.sort((a, b) => a[253] - b[253]);
   // Une valeur par seconde ; plus de 10 s sans point = pause, on coupe.
@@ -118,7 +158,7 @@ export function analyser(buf: Uint8Array, ftp: number | null) {
     p = {
       w: w === undefined ? 0 : w < 3000 ? w : p.w,
       alt: alt === undefined ? p.alt : alt / 5 - 500,
-      cad: r[4] ?? 0, v: v === undefined ? 0 : v / 1000 * 3.6,
+      cad: r[4] ?? 0, v: v === undefined ? 0 : v / 1000 * 3.6, la: r[0], lo: r[1],
       km: r[5] === undefined ? p.km : r[5] / 1e5,
     };
     suite.push(p);
@@ -127,12 +167,12 @@ export function analyser(buf: Uint8Array, ftp: number | null) {
   suites.push(suite);
   const tours = laps.slice(0, 80).map((l) => ({
     s: Math.round((l[8] ?? l[7] ?? 0) / 1000), km: Math.round((l[9] ?? 0) / 1000) / 100,
-    w: l[19] ?? null, np: l[33] ?? null, max: l[20] ?? null,
+    w: l[19] ?? null, np: l[33] ?? null, max: l[20] ?? null, cad: l[17] ?? null,
   })).filter((l) => l.s > 0);
 
   const pts = suites.flat(), w = pts.map((x) => x.w), v = pts.map((x) => x.v);
   const puissance = vus >= 60 && w.length >= 60 && w.some((x) => x > 0);
-  if (pts.length < 60) return { v: 2, puissance: false as const, tours };
+  if (pts.length < 60) return { v: 3, puissance: false as const, tours, cotes: [] as Cote[] };
 
   // Courbes réduites à 200 points au plus.
   const pas = Math.max(5, Math.ceil(pts.length / 200));
@@ -148,7 +188,8 @@ export function analyser(buf: Uint8Array, ftp: number | null) {
 
   const cad = pts.map((x) => x.cad).filter((x) => x > 0);
   const commun = {
-    v: 2, s: pts.length, pas, courbe, tours,
+    v: 3, s: pts.length, pas, courbe, tours, cotes: cotes(pts, puissance, normalisee),
+    series: series(tours, w, pts.map((x) => x.cad), puissance ? ftp : null, sport === "Course"),
     cad: cad.length ? Math.round(moy(cad)) : null, vmax: arr(v.reduce((a, b) => Math.max(a, b), 0), 1) || null,
   };
   if (!puissance) return { ...commun, puissance: false as const, blocs: courbe.v ? enBlocs(v.map((x) => x * 10)) : null };
@@ -156,13 +197,8 @@ export function analyser(buf: Uint8Array, ftp: number | null) {
   const np = normalisee(w), m = moy(w);
   const best: Record<string, number> = {};
   for (const d of DUREES) {
-    let b = 0;
-    for (const s of suites) {
-      if (s.length < d) continue;
-      let sum = 0;
-      for (let i = 0; i < s.length; i++) { sum += s[i].w; if (i >= d) sum -= s[i - d].w; if (i >= d - 1 && sum > b) b = sum; }
-    }
-    if (b) best[d] = Math.round(b / d);
+    const b = meilleure(suites, d);
+    if (b) best[d] = b;
   }
   const zones = ftp ? ZONES.map(() => 0) : null;
   if (ftp && zones) for (const x of w) zones[ZONES.findIndex((z) => x / ftp <= z)]++;
@@ -174,6 +210,7 @@ export function analyser(buf: Uint8Array, ftp: number | null) {
     ftp, if: iF && arr(iF, 2), tss: iF && Math.round(w.length / 36 * iF * iF),
     vi: np && m ? arr(np / m, 2) : null,
     moitie1: Math.round(moy(w.slice(0, mi))), moitie2: Math.round(moy(w.slice(mi))),
-    best, zones, blocs: enBlocs(w),
+    best, zones, blocs: enBlocs(w), apres: apresTravail(suites), pentes: selonPente(pts),
+    heures: w.length >= 5400 ? Array.from({ length: Math.ceil(w.length / 3600) }, (_, i) => w.slice(i * 3600, (i + 1) * 3600)).filter((x) => x.length > 900).map((x) => Math.round(moy(x))) : null,
   };
 }

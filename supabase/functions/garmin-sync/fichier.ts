@@ -3,6 +3,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { unzipSync } from "npm:fflate@0.8.2";
 import { analyser, lireFit } from "./fit.ts";
+import { monteesDe, rangerCotes } from "./montees.ts";
 
 const EPOQUE = 631065600; // les dates FIT partent du 31 décembre 1989
 const SPORTS: Record<number, string> = { 1: "Course", 2: "Vélo", 5: "Natation", 11: "Marche", 12: "Ski", 13: "Ski", 17: "Randonnée", 21: "Vélo" };
@@ -21,13 +22,15 @@ export async function importer(db: SupabaseClient, user_id: string, octets: Uint
     const sport = s[5] === 10 && s[6] === 20 ? "Musculation" : SPORTS[s[5]] ?? "Autre";
     const { data: fiche } = await db.from("sportifs").select("ftp").eq("user_id", user_id).maybeSingle();
     if (!fiche) return { erreur: "Ton compte n'est pas encore activé." };
-    const detail = analyser(f, sport === "Vélo" ? fiche.ftp : null);
+    const { cotes, ...detail } = analyser(f, sport === "Vélo" ? fiche.ftp : null, sport);
     const { data, error } = await db.from("sorties").upsert({
       user_id, source: "fichier", local_id: "fit-" + debut, d: local.slice(0, 10), debut: local, sport, type_garmin: null,
       km: Math.round((s[9] ?? 0) / 1000) / 100, duree_s: secondes, deplus: s[22] ?? null, w_moy: s[20] ?? null, w_norm: s[34] ?? null, w_max: s[21] ?? null,
       cadence: s[18] ?? null, detail, detail_etat: "ok",
     }, { onConflict: "user_id,local_id" }).select("id").single();
     if (error) { console.error("fichier", error.message); return { erreur: "La sortie n'a pas été enregistrée. Réessaie." }; }
+    // Les côtes sont en plus : si elles échouent, la sortie reste enregistrée.
+    await monteesDe(db, user_id).then((m) => rangerCotes(db, { id: data.id, user_id, d: local.slice(0, 10), sport }, cotes, m)).catch((e) => console.error("côtes", String(e)));
     return { id: data.id };
   } catch (e) {
     console.error("fichier", String(e));
