@@ -6,6 +6,7 @@ export type Bloc = { min: number; z: number };
 export type Seance = { d: string; sport: string; titre: string; detail: string; blocs: Bloc[] | null };
 export const SPORTS = ["Vélo", "Course", "Natation", "Marche", "Musculation", "Repos", "Autre"];
 
+const JOURS = ["dim", "lun", "mar", "mer", "jeu", "ven", "sam"];
 const BORNES = [0.55, 0.75, 0.9, 1.05, 1.2, 1.5];
 const jourLong = (d: string) => new Date(d + "T12:00Z").toLocaleDateString("fr-BE", { weekday: "long", timeZone: "UTC" });
 export const aujourdhui = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Brussels" });
@@ -86,7 +87,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null): 
   // Les faits les plus récents d'abord, dans la place disponible.
   let place = 1400;
   const retenus = [...(fiche.data.memoire ?? []) as string[]].reverse().filter((x) => (place -= x.length) > 0).reverse();
-  l.push("\nCe que la personne a dit d'elle :\n" + ([...dit, ...retenus.map((x) => `- ${x}`)].join("\n") || "Rien pour le moment."));
+  l.push("\nCe que la personne a dit d'elle (à respecter dans chaque plan) :\n" + ([...dit, ...retenus.map((x) => `- ${x}`)].join("\n") || "Rien pour le moment."));
   if (fiche.data.coach_id || prevues.data.some((s) => s.origine === "nolio")) l.push("Elle a un coach, qui voit son plan et ses sorties.");
   l.push("\nPlan (séances prévues) :\n" + (prevues.data.map((s) => "- " + seanceTexte(s as Seance)).join("\n") || "Rien de prévu."));
 
@@ -106,26 +107,34 @@ export async function donnees(sb: SupabaseClient, conversation: string | null): 
   return l.join("\n");
 }
 
-export function verifierSeances(x: unknown): Seance[] {
+// « corriger » : dernier essai, on répare ce qui peut l'être au lieu de refuser.
+export function verifierSeances(x: unknown, corriger = false): Seance[] {
   const l = (x as { seances?: unknown })?.seances, auj = aujourdhui();
   if (!Array.isArray(l) || !l.length || l.length > 40) throw new Error("« seances » doit contenir de 1 à 40 séances");
-  return l.map((s, i) => {
+  const bonnes = l.map((s, i) => {
     const faux = (m: string) => new Error(`séance ${i + 1} : ${m}`);
     if (typeof s?.d !== "string" || !/^\d{4}-\d\d-\d\d$/.test(s.d) || isNaN(Date.parse(s.d)) || new Date(s.d + "T12:00Z").toISOString().slice(0, 10) !== s.d) throw faux("date invalide, attendu AAAA-MM-JJ");
+    const voulu = JOURS.findIndex((j) => typeof s.jour === "string" && s.jour.trim().toLowerCase().startsWith(j));
+    // Le jour cité fait foi : la date de ce jour-là la plus proche.
+    if (corriger && voulu >= 0) s.d = plus(s.d, (voulu - new Date(s.d + "T12:00Z").getUTCDay() + 10) % 7 - 3);
+    if (corriger && s.d < auj) return null;
     if (s.d < auj || s.d > plus(auj, 200)) throw faux(`la date doit être entre ${auj} et ${plus(auj, 200)}`);
     const jour = jourLong(s.d);
-    if (typeof s.jour === "string" && s.jour.trim() && !s.jour.trim().toLowerCase().startsWith(jour.slice(0, 3))) throw faux(`le ${s.d} est un ${jour}, pas un ${s.jour.trim().slice(0, 12)}. Choisis la bonne date dans le calendrier`);
+    if (voulu >= 0 && !jour.startsWith(JOURS[voulu])) throw faux(`le ${s.d} est un ${jour}, pas un ${s.jour.trim().slice(0, 12)}. Choisis la bonne date dans le calendrier`);
     if (!SPORTS.includes(s.sport)) throw faux("sport inconnu");
     if (typeof s.titre !== "string" || !s.titre.trim() || s.titre.length > 120) throw faux("titre de 1 à 120 caractères");
     if (s.detail != null && (typeof s.detail !== "string" || s.detail.length > 1000)) throw faux("détail trop long");
     let blocs: Bloc[] | null = null;
-    if (Array.isArray(s.blocs) && s.blocs.length) {
+    const bon = (b: Bloc) => typeof b?.min === "number" && b.min > 0 && b.min <= 600 && Number.isInteger(b.z) && b.z >= 1 && b.z <= 7;
+    if (Array.isArray(s.blocs) && s.blocs.length && !(corriger && !s.blocs.every(bon))) {
       if (s.blocs.length > 80) throw faux("80 blocs au maximum");
       blocs = s.blocs.map((b: Bloc) => {
-        if (!(typeof b?.min === "number" && b.min > 0 && b.min <= 600) || !Number.isInteger(b.z) || b.z < 1 || b.z > 7) throw faux("bloc invalide (min > 0, z de 1 à 7)");
+        if (!bon(b)) throw faux("bloc invalide (min > 0, z de 1 à 7)");
         return { min: b.min, z: b.z };
       });
     }
     return { d: s.d, sport: s.sport, titre: s.titre.trim(), detail: (s.detail ?? "").trim(), blocs };
-  }).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  }).filter((s) => s !== null).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0);
+  if (!bonnes.length) throw new Error("aucune séance à venir");
+  return bonnes;
 }

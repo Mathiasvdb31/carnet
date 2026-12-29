@@ -34,6 +34,7 @@ Réponses
 
 Plan
 - Pour créer, déplacer ou adapter des séances, appelle l'outil proposer_plan au lieu d'écrire les séances dans ta réponse. La personne voit alors un bouton « Mettre dans mon plan » : tant qu'elle ne l'a pas touché rien ne change, donc ne dis jamais que c'est fait.
+- Avant de proposer, relis « Ce que la personne a dit d'elle » et respecte-le : des séances uniquement les jours où elle est disponible (n'ajoute rien les autres jours, pas même un repos), dans le temps qu'elle a. Après une blessure, même guérie, reste prudent : ni côtes, ni sauts, ni fractionné rapide sur la zone touchée sans lui avoir demandé comment elle va.
 - Si elle a un coach, ses séances passent avant tes propositions : ne propose de les remplacer que si la personne le demande, et conseille-lui d'en parler à son coach.
 - Tu ne peux rien modifier dans Garmin.
 
@@ -42,7 +43,7 @@ Santé
 
 const OUTIL: Outil = {
   name: "proposer_plan",
-  description: "Affiche une proposition de séances avec un bouton pour l'accepter. Si la personne accepte, chaque jour cité remplace tout ce qui était prévu ce jour-là ; les autres jours ne bougent pas. Pour libérer un jour, propose une séance de sport « Repos ».",
+  description: "Affiche une proposition de séances avec un bouton pour l'accepter. Si la personne accepte, chaque jour cité remplace tout ce qui était prévu ce jour-là ; les autres jours ne bougent pas. Respecte les jours disponibles et les blessures dits par la personne. Pour libérer un jour, propose une séance de sport « Repos ».",
   parameters: {
     type: "object",
     properties: {
@@ -184,7 +185,7 @@ Deno.serve(async (req) => {
     try {
       let reponse = "", proposition: Seance[] | null = null, retenu = false;
       const ajouter = (t: string) => { reponse += t; dire({ t }); };
-      for (let tour = 0; tour < 2 && !proposition; tour++) {
+      for (let tour = 0; tour < 3 && !proposition; tour++) {
         const m = await demander(cle, messages, [OUTIL, RETENIR], ajouter);
         if (!m.appels.length) { if (m.fin === "length") ajouter(" […]"); break; }
         const memo = m.appels.find((x) => x.nom === RETENIR.name), a = m.appels.find((x) => x.nom !== RETENIR.name) ?? memo!;
@@ -201,10 +202,11 @@ Deno.serve(async (req) => {
           }
           if (a.nom !== OUTIL.name) throw new Error("outil inconnu");
           const x = JSON.parse(a.arguments);
-          proposition = verifierSeances(x);
+          proposition = verifierSeances(x, tour === 2);
           // L'explication arrive avec la proposition : pas besoin d'une deuxième demande.
           if (!reponse.trim() && typeof x.explication === "string") ajouter(x.explication.slice(0, 2000));
         } catch (e) {
+          console.error("refusé", tour, a.nom, (e as Error).message);
           messages.push(
             { role: "assistant", content: m.texte, tool_calls: [{ id: a.id, type: "function", function: { name: a.nom, arguments: a.arguments } }] },
             { role: "tool", tool_call_id: a.id, content: `Refusé : ${(e as Error).message}. Corrige et rappelle l'outil.` },
