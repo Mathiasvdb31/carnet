@@ -47,7 +47,9 @@ ul,ol{margin:0;padding-left:20px}li{margin-top:6px}
 #flotte>*{pointer-events:auto;max-width:528px;margin:0 auto}
 nav{display:flex;max-width:340px!important;background:var(--card);border-radius:34px;padding:5px;box-shadow:0 2px 6px #1b1b3a1f,0 8px 26px #1b1b3a24}
 nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 4px;border-radius:29px;font-size:12px;font-weight:650}nav button[aria-current]{background:var(--doux)}
-.saisie{display:flex;align-items:flex-end;gap:8px;background:var(--card);border-radius:28px;padding:6px;box-shadow:var(--ombre);border:1px solid var(--line)}.saisie textarea{border:0;background:none;padding:12px 6px 10px 14px;max-height:132px;outline:0}
+.saisie{display:flex;align-items:flex-end;gap:8px;background:var(--card);border-radius:28px;padding:6px;box-shadow:var(--ombre);border:1px solid var(--line)}.saisie textarea{border:0;background:none;padding:12px 6px 10px 14px;max-height:190px;outline:0}
+.rond.nu{background:none;box-shadow:none}#dic-t{flex:1;min-width:0;align-self:center;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}.ecoute #dic-t::before{content:'';display:inline-block;width:10px;height:10px;margin-right:9px;border-radius:50%;background:var(--z5);animation:p 1.4s ease-in-out infinite}
+#dic-m{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px;margin-bottom:8px;font-size:14px;color:var(--mut)}#dic-m span{flex:1}#dic-m button{min-height:44px;padding:6px 12px;font-weight:650;color:var(--ink)}
 #ch-f{margin-bottom:10px!important}.clavier nav{display:none}.clavier #ch-f{margin-bottom:0!important}
 #ch-joint{display:flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 4px 4px 14px;margin-bottom:8px;font-size:14px}#ch-joint span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ch-joint button{width:44px;height:44px;display:grid;place-items:center}
 

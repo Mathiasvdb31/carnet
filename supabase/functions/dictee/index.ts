@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
   if (Number(req.headers.get("content-length")) > MAX) return json({ erreur: "Dictée trop longue." }, 413);
   const son = await req.arrayBuffer();
   if (son.byteLength > MAX) return json({ erreur: "Dictée trop longue." }, 413);
-  if (son.byteLength < 500) return json({ erreur: "Je n'ai rien entendu. Réessaie." }, 422);
+  if (son.byteLength < 500) return json({ erreur: "Je n'ai rien entendu. Réessaie.", vide: true }, 422);
 
   const cle = Deno.env.get("GROQ_API_KEY")?.trim() || Object.values(Deno.env.toObject()).map((v) => v.trim()).find((v) => /^gsk_\w{20,}$/.test(v));
   if (!cle) return json({ erreur: "La dictée n'est pas encore activée : il manque la clé." }, 503);
@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
     const morceaux = o.segments?.length ? o.segments.filter((s) => !((s.no_speech_prob ?? 0) > 0.6 && (s.avg_logprob ?? 0) < -0.7) && !INVENTE.test(s.text)).map((s) => s.text) : [o.text ?? ""];
     const texte = morceaux.join("").replace(/\s+/g, " ").trim();
     console.log("dictée", model, Math.round(o.duration ?? 0) + " s", texte.length + " caractères");
-    if (!texte || INVENTE.test(texte) || VOCABULAIRE.includes(texte)) return json({ erreur: "Je n'ai rien entendu. Réessaie, plus près du micro." }, 422);
+    if (!texte || INVENTE.test(texte) || VOCABULAIRE.includes(texte)) return json({ erreur: "Je n'ai rien entendu. Réessaie, plus près du micro.", vide: true }, 422);
     return json({ texte: texte.slice(0, 4000) });
   }
   return json({ erreur: statut === 429 ? "Limite de la formule gratuite atteinte. Réessaie dans une minute." : "La dictée ne répond pas pour le moment. Réessaie." }, statut === 429 ? 429 : 502);

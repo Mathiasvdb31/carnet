@@ -22,7 +22,7 @@ async function accueillir(){const f=$('if'),t=$('inv-t'),z=$('inv-info'),deja=$(
   t.textContent=`${i.coach} t'invite à partager ton carnet.`;z.append(el('p','mut',partage),bouton('noir','Accepter',async e=>{e.currentTarget.disabled=true;const{error}=await sb.rpc('rejoindre',{p_jeton:invitation});if(error){t.textContent='Le lien n\'a pas fonctionné. Demande un nouveau lien.';return}finInvitation();show('sem');refresh()}),entrerB);return}
  f.hidden=false;$('if-n').hidden=i.nouveau_mdp;$('if-go').textContent=i.nouveau_mdp?'Changer mon mot de passe':'Créer mon carnet';$('imsg').textContent='';
  t.textContent=i.nouveau_mdp?`${i.prenom}, choisis ton nouveau mot de passe.`:`${i.coach} t'invite dans Carnet, ton carnet d'entraînement.`;
- if(!i.nouveau_mdp){deja.hidden=false;z.append(el('p','mut',partage),el('p','mut','Le chat est une intelligence artificielle : tes messages, tes sorties et ton plan sont envoyés à Groq, qui fabrique les réponses.'))}}
+ if(!i.nouveau_mdp){deja.hidden=false;z.append(el('p','mut',partage),el('p','mut','Le chat est une intelligence artificielle : tes messages (écrits ou dictés), tes sorties et ton plan sont envoyés à Groq, qui fabrique les réponses.'))}}
 $('inv-deja').onclick=()=>{$('login-t').textContent='Connecte-toi : tu pourras accepter l\'invitation juste après.';show('login')};
 $('if').onsubmit=async e=>{e.preventDefault();const b=$('if-go'),mdp=$('i-pw').value;b.disabled=true;$('imsg').textContent='Un instant…';
  const r=await fonction('inscription',{jeton:invitation,prenom:$('i-pre').value,nom:$('i-nom').value,email:$('i-em').value,mdp});b.disabled=false;if(r.erreur){$('imsg').textContent=r.erreur;return}

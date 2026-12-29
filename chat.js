@@ -2,14 +2,16 @@
 // Chat : les réponses viennent de la fonction « chat » du serveur, jamais d'ici.
 // pour : l'athlète dont le coach prépare les séances ; sinon la conversation est personnelle.
 let fil=[],conv=null,joint=null,occupe=false,jeton=0,pour=null;
-function chatVide(q=null){pour=q;jeton++;fil=[];conv=null;joint=null;occupe=false;$('ch-fil').replaceChildren();$('ch-t').value='';ajuster();dessinerChat()}
+// Dictée en cours : null, ou {rec, flux, debut, envoi, son…}
+let dictee=null;const peutDicter=!!(navigator.mediaDevices?.getUserMedia&&window.MediaRecorder);
+function chatVide(q=null){annulerDictee();pour=q;jeton++;fil=[];conv=null;joint=null;occupe=false;$('ch-fil').replaceChildren();$('ch-t').value='';ajuster();dessinerChat()}
 
-function dessinerChat(){const a=$('ch-accueil');$('ch-titre').textContent=pour?'Pour '+pour.prenom:'Chat';$('ch-retour').hidden=!pour;$('ch-liste').hidden=!!pour;$('ch-t').placeholder=pour?'Dicte ou écris ce que tu veux':'Écris ton message';
+function dessinerChat(){const a=$('ch-accueil');$('ch-titre').textContent=pour?'Pour '+pour.prenom:'Chat';$('ch-retour').hidden=!pour;$('ch-liste').hidden=!!pour;$('ch-t').placeholder=peutDicter?'Dicte ou écris':'Écris ton message';
  a.hidden=fil.length>0;$('ch-go').disabled=occupe;
  $('ch-joint').hidden=!joint;if(joint){const x=el('button');x.type='button';x.setAttribute('aria-label','Retirer la sortie jointe');x.append(icone('fermer'));x.onclick=()=>{joint=null;dessinerChat()};$('ch-joint').replaceChildren(icone(ICONES[joint.sport]||'autre'),el('span','',resume(joint)),x)}
  if(fil.length)return;a.replaceChildren();if(!D.fiche)return;
  const idees=(...l)=>{const i=el('div','idees');l.forEach(t=>{const b=el('button','',t);b.type='button';b.onclick=()=>envoyer(t);i.append(b)});a.append(i)};
- if(pour){a.append(el('div','card','Dis-moi les séances que tu veux, ou demande un plan complet. Je tiens compte de ses disponibilités, de ses retours et de ses sorties. Tu peux dicter avec le micro de ton clavier.'),el('p','mut',`Je propose, tu décides. Rien ne va dans le calendrier ${de(pour.prenom)} avant que tu acceptes.`));
+ if(pour){a.append(el('div','card','Dis-moi les séances que tu veux, ou demande un plan complet. Je tiens compte de ses disponibilités, de ses retours et de ses sorties. '+(peutDicter?'Touche le micro et parle.':'Tu peux dicter avec le micro de ton clavier.')),el('p','mut',`Je propose, tu décides. Rien ne va dans le calendrier ${de(pour.prenom)} avant que tu acceptes.`));
   idees('Prépare ses 2 prochaines semaines','Adapte sa semaine à ses retours','Fais le point sur son entraînement');const b=el('button','alt','Conversations précédentes');b.type='button';b.onclick=()=>$('ch-liste').onclick();a.append(b);return}
  a.append(el('div','bonjour','Bonjour'+(D.fiche.prenom?', '+D.fiche.prenom:'')));
  const r=faites[0];if(r){const c=el('div','card'),b=el('button','noir');b.type='button';b.append(icone('chat'),'Analyser');b.onclick=()=>analyserSortie(r);const k=carteSortie(r);k.style.border='1px solid var(--line)';k.style.boxShadow='none';c.append(el('h2','','C\'était comment ?'),k,b);a.append(c)}
@@ -55,7 +57,7 @@ const enBas=()=>scrollTo(0,document.documentElement.scrollHeight);
 
 async function lireConv(id){const{data,error}=await sb.from('messages').select('id,role,texte,sortie_id,proposition,acceptee').eq('conversation_id',id).order('id');if(error)throw error;return data}
 
-async function envoyer(texte){texte=texte.trim();if(!texte||occupe)return;const j=++jeton,s=joint,avantMoi=fil.slice();occupe=true;joint=null;$('ch-t').value='';ajuster();
+async function envoyer(texte){texte=texte.trim();if(!texte||occupe)return;annulerDictee();const j=++jeton,s=joint,avantMoi=fil.slice();occupe=true;joint=null;$('ch-t').value='';ajuster();
  fil.push({role:'user',texte,sortie_id:s?.id||null});afficherFil();const z=el('div'),att=el('p','att','Réflexion…');z.append(att);$('ch-fil').append(z);enBas();
  let recu='',fin=null,erreur=null;const ici=()=>j===jeton;
  try{const{data:{session}}=await sb.auth.getSession();
@@ -73,13 +75,33 @@ async function envoyer(texte){texte=texte.trim();if(!texte||occupe)return;const 
  fil=avantMoi;if(!fil.length)conv=null;const b=el('button','alt','Réessayer');b.type='button';b.onclick=()=>{joint=s;envoyer(texte)};z.replaceChildren(el('div','err',erreur),b);$('ch-go').disabled=false;enBas()}
 
 // ---- Saisie ----
-const zone=$('ch-t');function ajuster(){zone.style.height='auto';zone.style.height=Math.min(132,zone.scrollHeight)+'px'}
+const zone=$('ch-t');function ajuster(){zone.style.height='auto';zone.style.height=Math.min(190,zone.scrollHeight)+'px'}
 zone.oninput=ajuster;zone.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&matchMedia('(pointer:fine)').matches){e.preventDefault();envoyer(zone.value)}};
-$('ch-f').onsubmit=e=>{e.preventDefault();envoyer(zone.value)};
+$('ch-f').onsubmit=e=>{e.preventDefault();dictee?finirDictee(true):envoyer(zone.value)};
 $('ch-neuf').onclick=()=>chatVide(pour);$('ch-retour').onclick=()=>show('sem');
 // Le clavier de l'iPhone recouvre le bas de la page : on remonte la saisie juste au-dessus.
 const vv=window.visualViewport;function clavier(){const k=vv?Math.max(0,innerHeight-vv.height-vv.offsetTop):0,on=document.activeElement===zone&&k>80;document.body.classList.toggle('clavier',on);document.documentElement.style.setProperty('--kb',on?k+'px':'0px')}
 vv?.addEventListener('resize',clavier);vv?.addEventListener('scroll',clavier);zone.addEventListener('blur',()=>setTimeout(clavier,50));
+
+// ---- Dictée : on parle, le serveur écrit. ✓ pour relire, flèche pour envoyer directement ----
+const DICTEE_MAX=180;
+function dessinerDictee(message,...x){const d=dictee,ecoute=!!d?.rec&&!d.son;$('ch-mic').hidden=!peutDicter||!!d;$('ch-t').hidden=!!d;$('dic-t').hidden=!d;$('dic-non').hidden=!d;$('dic-ok').hidden=!ecoute;$('ch-go').disabled=d?!ecoute:occupe;$('ch-f').classList.toggle('ecoute',ecoute);
+ const z=$('dic-m');z.hidden=!message&&!ecoute;z.replaceChildren(...(message?[el('span','',message),...x]:ecoute?[el('span','','✓ pour relire avant, la flèche pour envoyer directement. Ta voix est écrite par Groq ; Carnet ne garde pas l\'enregistrement.')]:[]));if(!d)ajuster()}
+function compteur(){const d=dictee;if(!d?.rec||d.son)return;const s=Math.floor((Date.now()-d.debut)/1000);$('dic-t').textContent='J\'écoute… '+chrono(s);if(s>=DICTEE_MAX)finirDictee(false)}
+function couper(d){clearInterval(d.h);d.flux?.getTracks().forEach(t=>t.stop())}
+function annulerDictee(){const d=dictee;if(!d){if(!$('dic-m').hidden)dessinerDictee();return}dictee=null;if(d.rec?.state==='recording'){d.rec.onstop=null;d.rec.stop()}couper(d);dessinerDictee()}
+async function ecouter(){if(dictee)return;const d=dictee={envoi:false};zone.blur();$('dic-t').textContent='Autorise le micro…';dessinerDictee();
+ try{d.flux=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(dictee!==d){couper(d);return}
+  d.rec=new MediaRecorder(d.flux,{audioBitsPerSecond:48000});const m=[];d.rec.ondataavailable=e=>e.data.size&&m.push(e.data);d.rec.onstop=()=>{couper(d);if(dictee===d){d.son=new Blob(m,{type:d.rec.mimeType||m[0]?.type||'audio/mp4'});ecrire(d)}};d.rec.start();d.debut=Date.now();d.h=setInterval(compteur,250);dessinerDictee();compteur()}
+ catch(e){couper(d);if(dictee!==d)return;dictee=null;dessinerDictee(e.name==='NotAllowedError'?'Micro refusé. Touche à nouveau le micro et choisis « Autoriser ». Si rien ne s\'affiche, ferme puis rouvre Carnet.':'Micro introuvable ou déjà utilisé par une autre appli.')}}
+function finirDictee(envoi){const d=dictee;if(d?.rec?.state!=='recording')return;if(Date.now()-d.debut<700){annulerDictee();dessinerDictee('Trop court : touche le micro, parle, puis touche ✓.');return}d.envoi=envoi;d.rec.stop()}
+async function ecrire(d){$('dic-t').textContent='J\'écris ce que tu as dit…';dessinerDictee();const r=await fonction('dictee',d.son,d.son.type);if(dictee!==d)return;
+ if(r.vide){dictee=null;dessinerDictee(r.erreur);return}
+ if(!r.texte){$('dic-t').textContent='Dictée pas encore écrite';const b=el('button','','Réessayer');b.type='button';b.onclick=()=>ecrire(d);dessinerDictee(r.erreur||'La dictée ne répond pas.',b);return}
+ dictee=null;const avant_=zone.value.trim();zone.value=(avant_?avant_+' ':'')+r.texte;zone.value=zone.value.slice(0,4000);dessinerDictee();if(d.envoi)envoyer(zone.value);else saisie=Date.now()}
+$('ch-mic').hidden=!peutDicter;$('ch-mic').onclick=ecouter;$('dic-non').onclick=annulerDictee;$('dic-ok').onclick=()=>finirDictee(false);
+// Appli quittée ou téléphone verrouillé : ce qui est déjà dit n'est pas perdu.
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&dictee?.rec)finirDictee(false)});
 
 // ---- Conversations enregistrées ----
 $('cv-retour').onclick=()=>show('chat');

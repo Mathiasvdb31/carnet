@@ -12,7 +12,7 @@ function show(t){if(MENU.includes(page_)&&!MENU.includes(t)){avant=page_;hauteur
  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='s-'+t);$('tete').hidden=!CAL.includes(t);
  const seul=['login','inv'].includes(t);document.querySelector('nav').hidden=seul||(!PC.matches&&['det','prev'].includes(t));$('flotte').hidden=seul||(!PC.matches&&t==='prev');document.body.classList.toggle('menu',PC.matches&&!seul);$('analyser').hidden=t!=='det'||!$('analyser').onclick||!!vu;$('ch-f').hidden=t!=='chat';
  document.querySelectorAll('nav button').forEach(b=>b.toggleAttribute('aria-current',b.dataset.n===(vu?'ath':CAL.includes(t)?'cal':t==='conv'?'chat':t)));
- document.querySelectorAll('#puces button').forEach(b=>{const on=b.dataset.t===t;b.toggleAttribute('aria-current',on);if(on)$('puces').scrollTo({left:b.offsetLeft-120})});scrollTo(0,0)}
+ document.querySelectorAll('#puces button').forEach(b=>{const on=b.dataset.t===t;b.toggleAttribute('aria-current',on);if(on)$('puces').scrollTo({left:b.offsetLeft-120})});if(t!=='chat'&&window.annulerDictee)annulerDictee();scrollTo(0,0)}
 let dernierCal='sem';
 document.querySelectorAll('#puces button').forEach(b=>b.onclick=()=>show(dernierCal=b.dataset.t));
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{const n=b.dataset.n,dans=CAL.includes(page_)&&!vu;if(vu)fermerAthlete();if(n==='ath')chargerAthletes();show(n==='cal'?(dans?dernierCal='sem':dernierCal):n)});
@@ -201,9 +201,9 @@ function lecture(a){const l=[];
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v9';let saisie=0,neuve=false;
+const VERSION='carnet-v10';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
-function majAppli(){if(neuve&&!occupe&&Date.now()-saisie>6e5)location.reload()}
+function majAppli(){if(neuve&&!occupe&&!dictee&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;
  sw.addEventListener('controllerchange',async()=>{const n=x=>+x.split('-v')[1];if(!avait||!(await caches.keys()).some(x=>x.startsWith('carnet-')&&n(x)>n(VERSION)))return;neuve=true;majAppli()});
  sw.register('sw.js',{updateViaCache:'none'}).then(r=>document.addEventListener('visibilitychange',()=>{if(document.hidden)return;majAppli();r.update().catch(()=>{})})).catch(()=>{})}
