@@ -115,7 +115,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   // Les faits les plus récents d'abord, dans la place disponible.
   let place = 1400;
   const retenus = [...((athlete ? suivi.data?.memoire : fiche.data.memoire) ?? []) as string[]].reverse().filter((x) => (place -= x.length) > 0).reverse();
-  l.push((athlete ? "\nSon profil, et ce que le coach t'a dit (à respecter dans chaque plan) :\n" : "\nCe que la personne a dit d'elle (à respecter dans chaque plan) :\n") + ([...dit, ...retenus.map((x) => `- ${x}`)].join("\n") || "Rien pour le moment."));
+  l.push((athlete ? "\nSon profil, et ce que le coach t'a dit (à respecter dans chaque plan) :\n" : "\nCe que la personne a dit d'elle (à respecter dans chaque plan) :\n") + ([...dit, ...retenus.map((x) => `- ${x}`)].join("\n") || (athlete ? "Rien : son objectif et ses jours disponibles sont INCONNUS. Si le coach demande un plan complet, réponds seulement par ces deux questions, en deux phrases." : "Rien pour le moment.")));
   if (!athlete && (fiche.data.coach_id || prevues.data.some((s) => s.origine === "nolio"))) l.push("Elle a un coach, qui voit son plan et ses sorties.");
   l.push("\nPlan (séances prévues) :\n" + ((prevues.data as Seance[]).map((s) => "- " + seanceTexte(s, !athlete ? 260 : s.d < auj || s.d > plus(auj, 10) ? 0 : 120)).join("\n") || "Rien de prévu."));
 
@@ -128,6 +128,8 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
     t.s += r.duree_s; t.tss += Number(r.tss ?? 0); t.n++; t.trou ||= r.sport === "Vélo" && r.tss == null; sem.set(lundi, t);
   }
   l.push("\nTotaux par semaine (lundi) :\n" + ([...sem].map(([d, t]) => `- ${d}${plus(d, 7) > auj ? " (en cours)" : ""} : ${t.n} sorties, ${duree(t.s)}, charge ${t.tss || "inconnue"}${t.tss && t.trou ? " (incomplète, des sorties ne sont pas encore analysées)" : ""}`).join("\n") || "Aucune sortie."));
+  const lundi0 = plus(lundi1, -7), quatre = [...sem].filter(([d]) => d < lundi0 && d >= plus(lundi0, -28)).reduce((a, [, t]) => a + t.s, 0) / 4;
+  if (athlete && quatre) l.push(`Moyenne des 4 dernières semaines complètes : ${duree(quatre)} par semaine. Pars de là.`);
   const recentes = liste.filter((r) => r.d >= plus(auj, -28)).slice(0, athlete ? 18 : 25);
   l.push("\nSorties des 4 dernières semaines :\n" + (recentes.map((r) => "- " + sortieLigne(r)).join("\n") || "Aucune sortie enregistrée."));
 
