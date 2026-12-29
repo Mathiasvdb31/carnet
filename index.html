@@ -11,6 +11,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#f6f6fb" media="(prefers-color-scheme:light)">
 <meta name="theme-color" content="#0e1014" media="(prefers-color-scheme:dark)">
+<script>try{const t=localStorage.getItem("carnet.theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <link rel="stylesheet" href="style.css">
 </head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -25,6 +26,7 @@
 <symbol id="i-profil" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6"/></symbol>
 <symbol id="i-groupe" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c.6-3.5 3-5.2 6.5-5.2s5.9 1.7 6.5 5.2M15.5 5.3a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .7 3.2 2.3 3.6 4.7"/></symbol>
 <symbol id="i-maj" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.5 3.5v4h-4"/></symbol>
+<symbol id="i-droite" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
 <symbol id="i-retour" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
 <symbol id="i-bas" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
 <symbol id="i-liste" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
@@ -35,6 +37,17 @@
 <symbol id="i-micro" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></symbol>
 <symbol id="i-coche" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
 <symbol id="i-fermer" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-reglages" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h2M10 12h10M4 17h7M15 17h5"/><circle cx="15" cy="7" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="13" cy="17" r="2"/></symbol>
+<symbol id="i-cloche" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4"/></symbol>
+<symbol id="i-soleil" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></symbol>
+<symbol id="i-regle" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="2"/><path d="M7 8v3M11 8v4M15 8v3M19 8v3"/></symbol>
+<symbol id="i-efforts" viewBox="0 0 24 24"><path d="M5 20v-6M10 20V6M15 20v-9M20 20V9"/></symbol>
+<symbol id="i-image" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M9 14.5c0-3 6-2 6-5"/></symbol>
+<symbol id="i-doc" viewBox="0 0 24 24"><path d="M6.5 3.5h8l4 4v13h-12zM9.5 11.5h6M9.5 15h6"/></symbol>
+<symbol id="i-porte" viewBox="0 0 24 24"><path d="M10 4H5.5v16H10M10 12h10M16.5 8.5 20 12l-3.5 3.5"/></symbol>
+<symbol id="i-poubelle" viewBox="0 0 24 24"><path d="M4.5 7h15M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5"/></symbol>
+<symbol id="i-tel" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/></symbol>
+<symbol id="i-idee" viewBox="0 0 24 24"><path d="M9 17.5h6M10 20.5h4M8.5 14.5a6 6 0 1 1 7 0l-.5 3h-6z"/></symbol>
 </defs></svg>
 <main>
 <section id="s-login" class="pad" hidden><h1>Carnet</h1><div class="mut">Espace privé. Connecte-toi pour voir tes séances.</div><div class="mut" id="login-t"></div><form class="card" id="lf">
@@ -62,7 +75,7 @@
 <form class="card" id="f">
 <label for="d">Date</label><input id="d" type="date" required>
 <label for="sp">Sport</label><select id="sp"><option>Vélo</option><option>Course</option><option>Natation</option><option>Marche</option><option>Musculation</option><option>Autre</option></select>
-<label for="km">Distance (km)</label><input id="km" inputmode="decimal" autocomplete="off">
+<label for="km" id="km-l">Distance (km)</label><input id="km" inputmode="decimal" autocomplete="off">
 <label for="min">Durée (minutes)</label><input id="min" inputmode="numeric" autocomplete="off" required>
 <label for="w">Puissance moyenne (W, vélo, facultatif)</label><input id="w" inputmode="numeric" autocomplete="off">
 <label for="no">Comment c'était ? (facultatif)</label><textarea id="no" rows="2" maxlength="2000"></textarea>
@@ -82,11 +95,15 @@
 <div id="pv-bl"><h2>Déroulé (facultatif)</h2><div class="mut">Z1 récupération, Z2 endurance, Z3 tempo, Z4 seuil, Z5 VO₂max, Z6 anaérobie, Z7 sprint. « Récup » : minutes après chaque effort.</div><div id="pv-l"></div><button class="alt" id="pv-plus" type="button">Ajouter un bloc</button><div id="pv-vue"></div></div>
 <button class="go">Enregistrer</button><div class="mut" id="pv-m" role="status"></div></form></section>
 
-<section id="s-pro" hidden><header class="barre"><b id="pro-t">Profil</b></header><div id="pro"></div><div id="pro-infos"></div><div id="pro-nolio"></div><h2>Garmin</h2><div class="card mut" id="pro-g"></div><div id="pro-compte"></div><button class="alt" id="out" type="button">Se déconnecter</button></section>
+<section id="s-pro" hidden><header class="barre"><b id="pro-t">Profil</b></header><div id="pro"></div><div id="pro-infos"></div><div id="pro-compte"></div></section>
+<section id="s-reg" hidden><header class="barre"><b>Réglages</b></header><div id="reg"></div></section>
+<section id="s-sous" hidden><header class="barre"><button class="rond" id="sous-retour" type="button" aria-label="Retour aux réglages"><svg class="ic"><use href="#i-retour"/></svg></button><b id="sous-t"></b><i class="vide"></i></header>
+<div class="mut" id="sous-m" role="status"></div><div data-sous="synchro" hidden><h2>Mes sorties</h2><div class="card mut" id="pro-g"></div><div id="syn-fichier"></div><div id="pro-nolio"></div><div id="syn-cal"></div></div><div id="sous" data-sous="autre" hidden></div></section>
 <section id="s-det" hidden><header class="barre"><button class="rond" id="back" type="button" aria-label="Retour"><svg class="ic"><use href="#i-retour"/></svg></button></header><div id="det"></div></section>
 </main>
 <div id="flotte"><button class="noir" id="analyser" type="button" hidden><svg class="ic"><use href="#i-chat"/></svg>Analyser</button>
 <form id="ch-f" hidden><div id="ch-joint" hidden></div><div id="dic-m" role="status" hidden></div><div class="saisie"><button class="rond nu" id="dic-non" type="button" aria-label="Annuler la dictée" hidden><svg class="ic"><use href="#i-fermer"/></svg></button><div id="dic-t" hidden></div><textarea id="ch-t" rows="1" maxlength="4000" placeholder="Écris ton message" aria-label="Ton message"></textarea><button class="rond nu" id="ch-mic" type="button" aria-label="Dicter" hidden><svg class="ic"><use href="#i-micro"/></svg></button><button class="rond nu" id="dic-ok" type="button" aria-label="Finir et relire le texte" hidden><svg class="ic"><use href="#i-coche"/></svg></button><button class="rond plein" id="ch-go" aria-label="Envoyer"><svg class="ic"><use href="#i-envoi"/></svg></button></div></form>
-<nav aria-label="Navigation" hidden><button type="button" data-n="cal"><svg class="ic"><use href="#i-cal"/></svg>Calendrier</button><button type="button" data-n="chat"><svg class="ic"><use href="#i-chat"/></svg>Chat</button><button type="button" data-n="ath" id="nav-ath" hidden><svg class="ic"><use href="#i-groupe"/></svg>Athlètes<i id="nav-neuf" hidden></i></button><button type="button" data-n="pro"><svg class="ic"><use href="#i-profil"/></svg>Profil</button></nav></div>
-<script src="supabase-js.js"></script><script src="graphes.js"></script><script src="app.js"></script><script src="chat.js"></script><script src="coach.js"></script><script src="trainer.js"></script>
+<nav aria-label="Navigation" hidden><button type="button" data-n="cal"><svg class="ic"><use href="#i-cal"/></svg>Calendrier</button><button type="button" data-n="chat"><svg class="ic"><use href="#i-chat"/></svg>Chat</button><button type="button" data-n="ath" id="nav-ath" hidden><svg class="ic"><use href="#i-groupe"/></svg>Athlètes<i id="nav-neuf" hidden></i></button><button type="button" data-n="pro"><svg class="ic"><use href="#i-profil"/></svg>Profil</button><button type="button" data-n="reg"><svg class="ic"><use href="#i-reglages"/></svg>Réglages</button></nav></div>
+<dialog id="feuille" aria-labelledby="feuille-t"><header class="barre"><button class="rond" type="button" aria-label="Fermer"><svg class="ic"><use href="#i-fermer"/></svg></button><b id="feuille-t"></b><i class="vide"></i></header><div class="card" id="feuille-l"></div></dialog>
+<script src="supabase-js.js"></script><script src="graphes.js"></script><script src="app.js"></script><script src="chat.js"></script><script src="coach.js"></script><script src="trainer.js"></script><script src="reglages.js"></script>
 </body></html>

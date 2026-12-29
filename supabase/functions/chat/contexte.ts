@@ -104,9 +104,9 @@ export type Lu = { texte: string; suivi: boolean; dispos: Map<string, number>; m
 
 export async function donnees(sb: SupabaseClient, conversation: string | null, athlete: string | null = null): Promise<Lu | null> {
   const auj = aujourdhui(), lire = (t: string, c: string) => athlete ? sb.rpc("athlete_" + t, { p: athlete }).select(c) : sb.from(t).select(c);
-  const [fiche, sorties, prevues, props, suivi, dispos, retours] = await Promise.all([
+  const [fiche, sorties, prevues, props, suivi, dispos, retours, regl] = await Promise.all([
     athlete ? sb.rpc("athlete_fiche", { p: athlete }).maybeSingle() : sb.from("sportifs").select("prenom,ftp,ftp_le,contenu,infos,memoire,coach_id").maybeSingle(),
-    lire("sorties", "d,debut,sport,source,km,duree_s,deplus,w_moy,w_norm,note,tss:detail->tss,np:detail->np")
+    lire("sorties", "d,debut,sport,source,km,duree_s,deplus,w_moy,w_norm,note,tss:detail->tss,np:detail->np").eq("cachee", false)
       .gte("d", plus(auj, -56)).order("d", { ascending: false }).order("debut", { ascending: false }).limit(200),
     lire("prevues", "id,d,sport,titre,detail,blocs,origine").eq("masquee", false).gte("d", plus(auj, -7)).lte("d", plus(auj, athlete ? 42 : 21)).order("d").order("id"),
     conversation
@@ -115,6 +115,8 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
     athlete ? sb.from("suivis").select("memoire").eq("athlete_id", athlete).maybeSingle() : Promise.resolve({ data: null, error: null }),
     lire("dispos", "d,minutes").gte("d", auj).lte("d", plus(auj, 42)),
     lire("retours", "d,ressenti,texte").gte("d", plus(auj, -21)).order("d", { ascending: false }).limit(12),
+    // Les préférences de la personne qui parle (la base ne montre que sa propre fiche).
+    sb.from("sportifs").select("reglages").maybeSingle(),
   ]);
   if (fiche.error || sorties.error || prevues.error || props.error || suivi.error || dispos.error || retours.error) throw new Error("lecture des données impossible");
   if (!fiche.data) return null;
@@ -135,6 +137,9 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
     // deno-lint-ignore no-explicit-any
     l.push(`\n${p.titre} :\n` + (p.blocs ?? []).map((b: any) => b.h2 ? `${b.h2} :` : b.info ? `- ${b.info}` : b.grand ? `- ${b.grand} : ${b.valeur}` : `- ${b.t}${b.s ? ` : ${b.s}` : ""}`).join("\n") + (p.note ? `\n${p.note}` : ""));
   }
+  const reg = regl.data?.reglages ?? {};
+  if (typeof reg.consignes === "string" && reg.consignes.trim()) l.push("\nConsignes données par la personne qui te parle, à suivre tant qu'elles ne contredisent pas tes règles : " + coupe(reg.consignes, 600));
+  if (reg.unites === "imperial") l.push("Donne-lui les distances en miles et les dénivelés en pieds.");
   const i = fiche.data.infos ?? {};
   const dit = [["Objectif", i.objectif], ["Temps disponible", i.heures], ["Expérience", i.experience], ["Contraintes et blessures", i.contraintes]].filter(([, v]) => v).map(([k, v]) => `- ${k} : ${coupe(String(v), 400)}`);
   // Les faits les plus récents d'abord, dans la place disponible.

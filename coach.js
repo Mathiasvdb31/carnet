@@ -58,7 +58,7 @@ function dessinerCoach(){const f=D.fiche;$('accueil').hidden=!!vu;$('barre-moi')
  if(vu){obj.replaceChildren();formInfos(obj,true);return}
  if(!f.contenu?.objectifs){obj.append(el('h1','','Objectifs'),el('div','card texte',f.infos?.objectif||'Pas encore d\'objectif. Dis-le au chat ou écris-le dans ton profil.'),bouton('alt','Modifier mon profil',()=>show('pro')))}
  else if(f.infos?.objectif)obj.append(carte('En plus',el('div','texte',f.infos.objectif)));
- formInfos($('pro-infos'));carteNolio();carteCompte();demarrage()}
+ formInfos($('pro-infos'));carteNolio();carteCompte();demarrage();dessinerReglages()}
 // Une carte n'est refaite que si ses données ont changé : ce qui est en train d'être écrit reste.
 const change=(z,...k)=>{const c=JSON.stringify(k);if(z.cle===c&&z.childNodes.length)return false;z.cle=c;z.replaceChildren();return true};
 
@@ -90,17 +90,15 @@ function carteNolio(){const z=$('pro-nolio'),n=D.nolio,vieux=n?D.prevues.filter(
 let invite=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();invite=e});
 function modeEmploi(){const android=/android/i.test(navigator.userAgent),d=el('div','mut',android?'Dans Chrome : menu ⋮ en haut, puis « Ajouter à l\'écran d\'accueil ».':'Dans Safari : bouton Partager, puis « Sur l\'écran d\'accueil ». Ouvre ensuite l\'icône Carnet et reconnecte-toi une fois.');
  return android&&invite?[bouton('noir','Installer Carnet',()=>{invite.prompt();invite=null})]:[d]}
-function carteCompte(){const z=$('pro-compte'),f=D.fiche;if(!change(z,D.coach,f.est_coach,surTelephone(),D.retours))return;
- if(!surTelephone())z.append(el('h2','','Sur ton téléphone'),carte(null,...modeEmploi()));
+function carteCompte(){const z=$('pro-compte'),f=D.fiche;if(!change(z,D.coach,D.retours))return;
  if(f.coach_id&&D.coach){const b=bouton('alt','Arrêter le partage');confirmer(b,'Confirmer : arrêter le partage',async()=>{const{error}=await sb.rpc('quitter_coach');if(error){b.textContent='Échec, réessaie';return}refresh()});z.append(el('h2','','Mon coach'),carte(null,el('div','',`${D.coach} fait ton plan, voit tes sorties, tes notes, tes disponibilités et ton profil, et peut les donner à lire à l'IA de Carnet (Groq) pour préparer tes séances. Du chat, Carnet ne lui montre que les résumés ci-dessous.`),b));
-  z.append(carte('Résumés envoyés à mon coach',...(D.retours.length?D.retours.map(r=>{const d=el('div','retenu'),x=el('button');x.type='button';x.setAttribute('aria-label','Retirer le résumé du '+longue(r.d));x.append(icone('fermer'));x.onclick=async()=>{x.disabled=true;const{error}=await sb.from('retours').delete().eq('id',r.id);if(error)x.disabled=false;else refresh()};d.append(ligneRetour(r),x);return d}):[el('div','mut','Rien pour le moment. Raconte tes séances au chat.')])))}
- if(!f.est_coach){const b=bouton('alt danger','Supprimer mon compte');confirmer(b,'Confirmer : tout effacer définitivement',async()=>{const{error}=await sb.rpc('supprimer_mon_compte');if(error){b.textContent='Échec, réessaie';return}await sb.auth.signOut({scope:'local'})});z.append(b)}}
+  z.append(carte('Résumés envoyés à mon coach',...(D.retours.length?D.retours.map(r=>{const d=el('div','retenu'),x=el('button');x.type='button';x.setAttribute('aria-label','Retirer le résumé du '+longue(r.d));x.append(icone('fermer'));x.onclick=async()=>{x.disabled=true;const{error}=await sb.from('retours').delete().eq('id',r.id);if(error)x.disabled=false;else refresh()};d.append(ligneRetour(r),x);return d}):[el('div','mut','Rien pour le moment. Raconte tes séances au chat.')])))}}
 
 // Premiers pas d'une nouvelle personne, jusqu'à ce que tout soit fait.
 function demarrage(){const z=$('accueil'),f=D.fiche,vuI=localStorage.getItem('carnet.installe')||surTelephone();
  // Le plan vient encore du fichier de départ : proposer de relier le calendrier du coach, une seule fois.
  if(!f.coach_id){const montrer=f.contenu?.plan&&!D.nolio&&!localStorage.getItem('carnet.sansnolio');if(!change(z,'nolio',!!montrer)||!montrer)return;
-  z.append(carte('Les séances de ton coach',el('div','mut','Relie ton calendrier Garmin une fois : les séances prévues par ton coach arriveront ensuite toutes seules.'),bouton('noir','Relier mon calendrier',()=>{show('pro');$('pro-nolio').scrollIntoView()}),bouton('alt','Pas maintenant',()=>{localStorage.setItem('carnet.sansnolio','1');demarrage()})));return}
+  z.append(carte('Les séances de ton coach',el('div','mut','Relie ton calendrier Garmin une fois : les séances prévues par ton coach arriveront ensuite toutes seules.'),bouton('noir','Relier mon calendrier',()=>{show('reg');sousPage('synchro');$('pro-nolio').scrollIntoView()}),bouton('alt','Pas maintenant',()=>{localStorage.setItem('carnet.sansnolio','1');demarrage()})));return}
  const sansDispo=!D.dispos.some(x=>x.d>=auj());if(!change(z,f.prenom,!!vuI,connu(),D.sorties.length>0,sansDispo))return;const l=[];
  if(!vuI)l.push(el('h2','','Mets Carnet sur ton téléphone'),...modeEmploi(),bouton('alt','C\'est fait',()=>{localStorage.setItem('carnet.installe','1');demarrage()}));
  if(sansDispo)l.push(el('h2','','Quand peux-tu t\'entraîner ?'),el('div','mut',(D.coach||'Ton coach')+' prépare tes séances d\'après tes disponibilités.'),bouton('noir','Donner mes disponibilités',()=>show(dernierCal='dispo'),'cal'));
@@ -131,9 +129,9 @@ function dessinerRetours(){const z=$('retours');if(!vu){z.replaceChildren();z.cl
 
 // ---- Ajouter une sortie avec un fichier ----
 $('fit-b').onclick=()=>$('fit').click();
-$('fit').onchange=async()=>{const l=[...$('fit').files],m=$('fit-m');$('fit').value='';if(!l.length)return;$('fit-b').disabled=true;let ok=0,err='';
- for(const f of l){m.textContent=l.length>1?`Lecture ${ok+1} sur ${l.length}…`:'Lecture du fichier…';const r=f.size>20e6?{erreur:'Fichier trop lourd (20 Mo au plus).'}:await fonction('garmin-sync',f,'application/octet-stream');if(r.erreur)err=(l.length>1?f.name+' : ':'')+r.erreur;else{ok++;f.idSortie=r.id}}
- $('fit-b').disabled=false;m.textContent=err;if(!ok)return;await refresh();if(err)return;const r=l.length===1&&D.sorties.find(r=>r.id===l[0].idSortie);show(dernierCal='sem');if(r){ouvertes.set(lundi(r.d),true);draw();ouvrir(r)}};
+$('fit').onchange=async()=>{const l=[...$('fit').files],dire_=t=>{$('fit-m').textContent=t;$('sous-m').textContent=t};$('fit').value='';if(!l.length)return;$('fit-b').disabled=true;let ok=0,err='';
+ for(const f of l){dire_(l.length>1?`Lecture ${l.indexOf(f)+1} sur ${l.length}…`:'Lecture du fichier…');const r=f.size>20e6?{erreur:'Fichier trop lourd (20 Mo au plus).'}:await fonction('garmin-sync',f,'application/octet-stream');if(r.erreur)err=(l.length>1?f.name+' : ':'')+r.erreur;else{ok++;f.idSortie=r.id}}
+ $('fit-b').disabled=false;dire_(err);if(!ok)return;await refresh();if(err)return;const r=l.length===1&&D.sorties.find(r=>r.id===l[0].idSortie);show(dernierCal='sem');if(r){ouvertes.set(lundi(r.d),true);draw();ouvrir(r)}};
 
 // ---- Prévoir ou modifier une séance ----
 // Une ligne = répétitions × (effort + récupération). Aller-retour exact avec les blocs enregistrés.
