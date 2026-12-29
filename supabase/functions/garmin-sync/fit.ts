@@ -62,9 +62,9 @@ export function lireFit(buf: Uint8Array): { laps: Msg[]; records: Msg[] } {
   return { laps, records };
 }
 
-export const DUREES = [5, 60, 300, 1200, 3600];
-// Zones de puissance (Coggan), en part de FTP : bornes hautes.
-export const ZONES = [0.55, 0.75, 0.9, 1.05, 1.2, Infinity];
+export const DUREES = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200];
+// Zones de puissance (Coggan), en part de FTP : bornes hautes de Z1 à Z7.
+export const ZONES = [0.55, 0.75, 0.9, 1.05, 1.2, 1.5, Infinity];
 
 export function normalisee(w: number[]): number | null {
   if (w.length < 30) return null;
@@ -76,57 +76,100 @@ export function normalisee(w: number[]): number | null {
   return (q / n) ** 0.25;
 }
 
-const moy = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
+const moy = (a: number[]) => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
+const arr = (x: number, n = 0) => Math.round(x * 10 ** n) / 10 ** n;
+
+// Résume la sortie en quelques blocs de valeur proche : on fusionne à chaque fois
+// les deux voisins qui se ressemblent le plus. Résultat à plat : [secondes, valeur, ...].
+export function enBlocs(v: number[], max = 50): number[] {
+  const pas = Math.max(5, Math.ceil(v.length / 1500));
+  const b: { s: number; m: number }[] = [];
+  for (let i = 0; i < v.length; i += pas) { const x = v.slice(i, i + pas); b.push({ s: x.length, m: moy(x) }); }
+  const cout = (i: number) => { const a = b[i], c = b[i + 1]; return a.s * c.s / (a.s + c.s) * (a.m - c.m) ** 2; };
+  while (b.length > max) {
+    let k = 0, mini = Infinity;
+    for (let i = 0; i < b.length - 1; i++) { const c = cout(i); if (c < mini) { mini = c; k = i; } }
+    const a = b[k], c = b[k + 1];
+    b.splice(k, 2, { s: a.s + c.s, m: (a.m * a.s + c.m * c.s) / (a.s + c.s) });
+  }
+  return b.flatMap((x) => [x.s, Math.round(x.m)]);
+}
+
+type Point = { w: number; alt: number | null; cad: number; v: number; km: number | null };
 
 export function analyser(buf: Uint8Array, ftp: number | null) {
   const { laps, records } = lireFit(buf);
   records.sort((a, b) => a[253] - b[253]);
   // Une valeur par seconde ; plus de 10 s sans point = pause, on coupe.
-  const blocs: number[][] = [];
-  let bloc: number[] = [], prev = 0, lastW = 0, vus = 0;
+  const suites: Point[][] = [];
+  let suite: Point[] = [], prev = 0, vus = 0;
+  let p: Point = { w: 0, alt: null, cad: 0, v: 0, km: null };
   for (const r of records) {
     const t = r[253];
     if (t === prev) continue;
-    if (prev && t - prev > 10) { blocs.push(bloc); bloc = []; }
-    else if (prev) for (let k = prev + 1; k < t; k++) bloc.push(lastW);
-    const w = r[7];
-    if (w !== undefined && w < 3000) { lastW = w; vus++; } else if (w === undefined) lastW = 0;
-    bloc.push(lastW);
+    if (prev && t - prev > 10) { suites.push(suite); suite = []; }
+    else if (prev) for (let k = prev + 1; k < t; k++) suite.push(p);
+    const w = r[7], alt = r[78] ?? r[2], v = r[73] ?? r[6];
+    if (w !== undefined && w < 3000) vus++;
+    p = {
+      w: w === undefined ? 0 : w < 3000 ? w : p.w,
+      alt: alt === undefined ? p.alt : alt / 5 - 500,
+      cad: r[4] ?? 0, v: v === undefined ? 0 : v / 1000 * 3.6,
+      km: r[5] === undefined ? p.km : r[5] / 1e5,
+    };
+    suite.push(p);
     prev = t;
   }
-  blocs.push(bloc);
+  suites.push(suite);
   const tours = laps.slice(0, 80).map((l) => ({
     s: Math.round((l[8] ?? l[7] ?? 0) / 1000), km: Math.round((l[9] ?? 0) / 1000) / 100,
     w: l[19] ?? null, np: l[33] ?? null, max: l[20] ?? null,
   })).filter((l) => l.s > 0);
 
-  const w = blocs.flat();
-  if (vus < 60 || w.length < 60 || !w.some((x) => x > 0)) return { v: 1, puissance: false as const, tours };
+  const pts = suites.flat(), w = pts.map((x) => x.w), v = pts.map((x) => x.v);
+  const puissance = vus >= 60 && w.length >= 60 && w.some((x) => x > 0);
+  if (pts.length < 60) return { v: 2, puissance: false as const, tours };
+
+  // Courbes réduites à 200 points au plus.
+  const pas = Math.max(5, Math.ceil(pts.length / 200));
+  const courbe: Record<string, number[]> = {};
+  const tranches: Point[][] = [];
+  for (let i = 0; i < pts.length; i += pas) tranches.push(pts.slice(i, i + pas));
+  if (puissance) courbe.w = tranches.map((x) => Math.round(moy(x.map((y) => y.w))));
+  if (v.some((x) => x > 0)) courbe.v = tranches.map((x) => arr(moy(x.map((y) => y.v)), 1));
+  if (pts.some((x) => x.cad > 0)) courbe.cad = tranches.map((x) => Math.round(moy(x.map((y) => y.cad).filter((y) => y > 0))));
+  const a0 = pts.find((x) => x.alt !== null)?.alt;
+  if (a0 != null) courbe.alt = tranches.map((x) => Math.round(moy(x.map((y) => y.alt ?? a0))));
+  if (pts[pts.length - 1].km) courbe.km = tranches.map((x) => arr(x[x.length - 1].km ?? 0, 2));
+
+  const cad = pts.map((x) => x.cad).filter((x) => x > 0);
+  const commun = {
+    v: 2, s: pts.length, pas, courbe, tours,
+    cad: cad.length ? Math.round(moy(cad)) : null, vmax: arr(v.reduce((a, b) => Math.max(a, b), 0), 1) || null,
+  };
+  if (!puissance) return { ...commun, puissance: false as const, blocs: courbe.v ? enBlocs(v.map((x) => x * 10)) : null };
 
   const np = normalisee(w), m = moy(w);
   const best: Record<string, number> = {};
   for (const d of DUREES) {
     let b = 0;
-    for (const s of blocs) {
+    for (const s of suites) {
       if (s.length < d) continue;
       let sum = 0;
-      for (let i = 0; i < s.length; i++) { sum += s[i]; if (i >= d) sum -= s[i - d]; if (i >= d - 1 && sum > b) b = sum; }
+      for (let i = 0; i < s.length; i++) { sum += s[i].w; if (i >= d) sum -= s[i - d].w; if (i >= d - 1 && sum > b) b = sum; }
     }
     if (b) best[d] = Math.round(b / d);
   }
   const zones = ftp ? ZONES.map(() => 0) : null;
   if (ftp && zones) for (const x of w) zones[ZONES.findIndex((z) => x / ftp <= z)]++;
   const mi = Math.floor(w.length / 2);
-  const pas = Math.max(10, Math.ceil(w.length / 180));
-  const courbe: number[] = [];
-  for (let i = 0; i < w.length; i += pas) courbe.push(Math.round(moy(w.slice(i, i + pas))));
   const iF = ftp && np ? np / ftp : null;
   return {
-    v: 1, puissance: true as const, s: w.length, moy: Math.round(m), np: np ? Math.round(np) : null,
+    ...commun, puissance: true as const, moy: Math.round(m), np: np ? Math.round(np) : null,
     max: w.reduce((a, b) => Math.max(a, b), 0), kj: Math.round(m * w.length / 1000),
-    ftp, if: iF && Math.round(iF * 100) / 100, tss: iF && Math.round(w.length / 36 * iF * iF),
-    vi: np && m ? Math.round(np / m * 100) / 100 : null,
+    ftp, if: iF && arr(iF, 2), tss: iF && Math.round(w.length / 36 * iF * iF),
+    vi: np && m ? arr(np / m, 2) : null,
     moitie1: Math.round(moy(w.slice(0, mi))), moitie2: Math.round(moy(w.slice(mi))),
-    best, zones, courbe, pas, tours,
+    best, zones, blocs: enBlocs(w),
   };
 }

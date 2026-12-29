@@ -26,7 +26,7 @@ async function garmin(chemin: string, token: string, accept = "application/json"
   return r;
 }
 
-const PAR_PAGE = 100, PAGES = 5, DETAILS = 6;
+const PAR_PAGE = 100, PAGES = 5, DETAILS = 10;
 const SPORTS: [RegExp, string][] = [
   [/cycling|biking|bmx|ride|cyclocross/, "Vélo"], [/running|run$/, "Course"], [/swimming/, "Natation"],
   [/walking/, "Marche"], [/hiking|mountaineering/, "Randonnée"], [/strength/, "Musculation"], [/ski|snow/, "Ski"],
