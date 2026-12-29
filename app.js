@@ -144,7 +144,7 @@ $('sync-b').onclick=async()=>{const b=$('sync-b');b.disabled=true;b.classList.ad
 function entete(ic,t,sous,date){const h=el('div','titre'),x=el('div');x.append(el('h1','',t),el('div','mut',sous));h.append(icone(ic),x);return[h,el('div','mut',date)]}
 function chiffres(l){const c=el('div','chiffres');l.forEach(([n,v])=>{if(v==null||v===''||v===false)return;const d=el('div','',n);d.append(el('b','',v));c.append(d)});return c}
 function confirmer(b,sur,f){let arme=false;b.onclick=()=>{if(!arme){arme=true;b.textContent=sur;return}f(b)}}
-function ouvrirPrevue(p){const z=$('det'),s=prevSec(p);z.replaceChildren(...entete(ICONES[p.sport]||'autre',p.titre,p.sport+' · séance prévue'+(vu?{coach:' par toi',chat:' avec le chat',moi:' par l\'athlète',nolio:' via Nolio'}[p.origine]||'':{coach:' par ton coach',nolio:' par ton coach (Nolio)'}[p.origine]||''),longue(p.d)));if(p.masquee)z.append(el('p','mut','Cette séance a été retirée du plan ou remplacée. En l\'enregistrant à nouveau, tu la remets.'));
+function ouvrirPrevue(p){const z=$('det'),s=prevSec(p);z.replaceChildren(...entete(ICONES[p.sport]||'autre',p.titre,p.sport+' · séance prévue'+(vu?{coach:' par toi',chat:' avec le chat',moi:' par l\'athlète',nolio:' dans son calendrier relié'}[p.origine]||'':{coach:' par ton coach',nolio:' par ton coach'}[p.origine]||''),longue(p.d)));if(p.masquee)z.append(el('p','mut','Cette séance a été retirée du plan ou remplacée. En l\'enregistrant à nouveau, tu la remets.'));
  if(s){const c=el('div','card grosbarres');c.append(barres(blocsPrevus(p.blocs),340,150,'Déroulé prévu'),chiffres([['Durée',dur(s)],['Charge estimée',p.sport==='Vélo'&&prevCharge(p)]]));z.append(c)}
  if(p.detail)z.append(el('div','card texte',p.detail));
  if(s){const c=el('div','card');c.append(el('h2','','Déroulé'));let i=0;const u=el('ol');while(i<p.blocs.length){const b=p.blocs[i];let t=`${dec(b.min).replace(',0','')} min en Z${b.z} · ${NOMS_Z[b.z-1]}`;if(ftp()&&p.sport==='Vélo')t+=` (${b.z===1?'moins de '+Math.round(BORNES[0]*ftp()):b.z===7?'plus de '+Math.round(BORNES[5]*ftp()):Math.round(BORNES[b.z-2]*ftp())+' à '+Math.round(BORNES[b.z-1]*ftp())} W)`;u.append(el('li','',t));i++}c.append(u);z.append(c)}
@@ -190,4 +190,11 @@ function lecture(a){const l=[];
  return l}
 
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
+// sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
+const VERSION='carnet-v6';let saisie=0,neuve=false;
+addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
+function majAppli(){if(neuve&&!occupe&&Date.now()-saisie>6e5)location.reload()}
+if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;
+ sw.addEventListener('controllerchange',async()=>{const n=x=>+x.split('-v')[1];if(!avait||!(await caches.keys()).some(x=>x.startsWith('carnet-')&&n(x)>n(VERSION)))return;neuve=true;majAppli()});
+ sw.register('sw.js',{updateViaCache:'none'}).then(r=>document.addEventListener('visibilitychange',()=>{if(document.hidden)return;majAppli();r.update().catch(()=>{})})).catch(()=>{})}

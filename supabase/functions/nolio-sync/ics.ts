@@ -14,7 +14,8 @@ export function sportDe(...textes: string[]): string {
     const l = SPORTS.map(([s, re]) => [s, t.search(re)] as const).filter(([, i]) => i >= 0).sort((a, b) => a[1] - b[1]);
     if (l.length) return l[0][0];
   }
-  return "Autre";
+  // « course » seul : à pied, si rien ne parle de vélo.
+  return textes.some((t) => /\bcourse\b/i.test(t)) ? "Course" : "Autre";
 }
 
 const libre = (s: string) => s.replace(/\\([nN,;\\])/g, (_, c) => /n/i.test(c) ? "\n" : c);
@@ -22,7 +23,9 @@ const ENTITES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"',
 function propre(s: string) {
   return s.replace(/<br\s*\/?>|<\/(p|div|li|tr|h\d)>/gi, "\n").replace(/<li[^>]*>/gi, "- ").replace(/<[a-z/][^>]*>/gi, "")
     .replace(/&(amp|lt|gt|quot|nbsp|#39);/g, (_, e) => ENTITES[e]).replace(/\r/g, "")
-    .split("\n").map((l) => l.trim()).filter((l) => !/^https?:\/\/\S+$/.test(l)).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+    .split("\n").map((l) => l.trim()).filter((l) => !/^https?:\/\/\S+$/.test(l)).join("\n").replace(/\n{3,}/g, "\n\n")
+    // Carnet n'affiche aucune fréquence cardiaque.
+    .replace(/\d{2,3}\s*(?:bpm\s*)?(?:(?:-|–|à|to)\s*\d{2,3}\s*)?(?:bpm|puls\/min|batt\/min)/gi, "(cœur : voir la montre)").trim();
 }
 type Moment = { d: string; t: number | null };
 function moment(v: string, fuseau: string): Moment | null {
@@ -34,7 +37,8 @@ function moment(v: string, fuseau: string): Moment | null {
 }
 const duree = (min: number) => min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? " " + String(min % 60).padStart(2, "0") : ""}`;
 
-export function lireIcs(brut: string, fuseau = "Europe/Brussels"): Evt[] {
+// « parTitre » : reconnaître une séance à son jour et son titre, quand les identifiants ne sont pas sûrs.
+export function lireIcs(brut: string, parTitre = false, fuseau = "Europe/Brussels"): Evt[] {
   if (!/BEGIN:VCALENDAR/.test(brut)) throw new Error("pas un calendrier");
   const lignes = brut.replace(/\r?\n[ \t]/g, "").split(/\r?\n/), l = new Map<string, Evt>();
   let e: Record<string, string> | null = null, dans = 0;
@@ -48,7 +52,10 @@ export function lireIcs(brut: string, fuseau = "Europe/Brussels"): Evt[] {
         let detail = propre(libre(e.DESCRIPTION ?? ""));
         const min = deb.t !== null && fin?.t != null ? Math.round((fin.t - deb.t) / 6e4) : 0;
         if (min >= 5 && min <= 720 && !/dur[ée]e|duration/i.test(detail)) detail = `Durée prévue : ${duree(min)}${detail ? "\n" + detail : ""}`;
-        const id = ((e.UID ?? deb.d + titre) + (e["RECURRENCE-ID"] ? "#" + e["RECURRENCE-ID"] : "")).slice(0, 300);
+        let id = parTitre ? `g:${deb.d}:${titre}` : ((e.UID ?? deb.d + titre) + (e["RECURRENCE-ID"] ? "#" + e["RECURRENCE-ID"] : "")).slice(0, 300);
+        // Même identifiant, autre jour (ou deux séances identiques) : ce sont deux séances.
+        const base = id;
+        for (let k = 2; l.has(id) && (parTitre || l.get(id)!.d !== deb.d); k++) id = `${base}#${k}`;
         l.set(id, { id, d: deb.d, sport: sportDe(libre(e.CATEGORIES ?? ""), titre, detail), titre, detail: detail.slice(0, 4000), blocs: null });
       }
       e = null; continue;

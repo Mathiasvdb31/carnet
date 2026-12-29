@@ -72,13 +72,13 @@ function formInfos(z,athlete){const f=D.fiche,i=f.infos||{},qui=vu?.id||user.id;
 
 const ilya=t=>{const m=Math.round((Date.now()-new Date(t))/6e4);return m<1?'à l\'instant':m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:`il y a ${Math.round(m/1440)} j`};
 function carteNolio(){const z=$('pro-nolio'),n=D.nolio,vieux=n?D.prevues.filter(p=>p.d>=auj()&&!ETIQ[p.origine]&&!p.masquee):[];if(D.fiche.coach_id){z.replaceChildren();return}if(!change(z,n&&[n.nb,n.erreur,!!n.dernier_succes],vieux.length))return;
- const m=el('div','mut');m.setAttribute('role','status');z.append(el('h2','','Nolio'));
- if(!n){const i=el('input'),b=el('button','go','Relier'),f=el('form','card'),l=el('label','','Lien du calendrier des séances planifiées');i.type='url';i.autocomplete='off';i.required=true;i.placeholder='https://…';l.append(i);
-  f.append(el('div','mut','Les séances que ton coach met dans Nolio arrivent ici toutes seules. Dans Nolio : ta photo, Paramètres, Calendrier, puis active le lien des séances planifiées, copie-le et colle-le ici.'),l,b,m);
-  f.onsubmit=async e=>{e.preventDefault();b.disabled=true;m.textContent='Lecture de Nolio…';const r=await fonction('nolio-sync',{url:i.value.trim()});b.disabled=false;if(r.erreur){m.textContent=r.erreur;return}await refresh()};z.append(f);return}
- m.textContent=n.erreur||'';const x=bouton('alt','Retirer le lien Nolio');confirmer(x,'Confirmer : retirer le lien et ses séances',async()=>{const{error}=await sb.rpc('quitter_nolio');if(error){x.textContent='Échec, réessaie';return}refresh()});
- const c=carte(null,el('div','',n.nb?`${n.nb} séance${n.nb>1?'s':''} de ton coach à venir.`:'Relié. Aucune séance à venir dans ce calendrier pour le moment.'),m,bouton('alt','Relire maintenant',async e=>{const b=e.currentTarget;b.disabled=true;m.textContent='Lecture de Nolio…';const r=await fonction('nolio-sync',{});b.disabled=false;m.textContent=r.erreur||(n.nb===r.nb?'À jour.':'');refresh()}));
- if(vieux.length&&n.nb){const v=bouton('alt',`Enlever les ${vieux.length} séances qui ne viennent pas de Nolio`);confirmer(v,'Confirmer : les enlever',async()=>{v.disabled=true;await Promise.all(vieux.map(p=>sb.rpc('deprevoir',{p_id:p.id})));refresh()});c.append(v)}
+ const m=el('div','mut');m.setAttribute('role','status');z.append(el('h2','','Séances de mon coach'));
+ if(!n){const i=el('input'),b=el('button','go','Relier'),f=el('form','card'),l=el('label','','Lien du calendrier');i.type='url';i.autocomplete='off';i.required=true;i.placeholder='https://…';l.append(i);
+  f.append(el('div','mut','Les séances prévues dans ton calendrier Garmin arrivent ici toutes seules, 30 jours à l\'avance. Sur le site connect.garmin.com (pas dans l\'appli) : Calendrier, les trois points en haut à droite, Publier le calendrier, Publier. Copie le lien et colle-le ici. Un lien de calendrier Nolio marche aussi.'),l,b,m);
+  f.onsubmit=async e=>{e.preventDefault();b.disabled=true;m.textContent='Lecture du calendrier…';const r=await fonction('nolio-sync',{url:i.value.trim()});b.disabled=false;if(r.erreur){m.textContent=r.erreur;return}await refresh()};z.append(f);return}
+ m.textContent=n.erreur||'';const x=bouton('alt','Retirer le lien');confirmer(x,'Confirmer : retirer le lien et ses séances',async()=>{const{error}=await sb.rpc('quitter_nolio');if(error){x.textContent='Échec, réessaie';return}refresh()});
+ const c=carte(null,el('div','',n.nb?`${n.nb} séance${n.nb>1?'s':''} de ton coach à venir.`:'Relié. Aucune séance à venir dans ce calendrier pour le moment.'),m,bouton('alt','Relire maintenant',async e=>{const b=e.currentTarget;b.disabled=true;m.textContent='Lecture du calendrier…';const r=await fonction('nolio-sync',{});b.disabled=false;m.textContent=r.erreur||r.note||(n.nb===r.nb?'À jour.':'');refresh()}));
+ if(vieux.length&&n.nb){const v=bouton('alt',`Enlever les ${vieux.length} séances qui ne viennent pas de ce calendrier`);confirmer(v,'Confirmer : les enlever',async()=>{v.disabled=true;await Promise.all(vieux.map(p=>sb.rpc('deprevoir',{p_id:p.id})));refresh()});c.append(v)}
  c.append(x);z.append(c)}
 
 let invite=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();invite=e});
@@ -91,9 +91,9 @@ function carteCompte(){const z=$('pro-compte'),f=D.fiche;if(!change(z,D.coach,f.
 
 // Premiers pas d'une nouvelle personne, jusqu'à ce que tout soit fait.
 function demarrage(){const z=$('accueil'),f=D.fiche,vuI=localStorage.getItem('carnet.installe')||surTelephone();
- // Le plan vient encore du fichier de départ : proposer de relier Nolio, une seule fois.
+ // Le plan vient encore du fichier de départ : proposer de relier le calendrier du coach, une seule fois.
  if(!f.coach_id){const montrer=f.contenu?.plan&&!D.nolio&&!localStorage.getItem('carnet.sansnolio');if(!change(z,'nolio',!!montrer)||!montrer)return;
-  z.append(carte('Les séances de ton coach',el('div','mut','Ton plan ne vient pas encore de Nolio. Relie ton calendrier une fois, les séances arriveront ensuite toutes seules.'),bouton('noir','Relier Nolio',()=>{show('pro');$('pro-nolio').scrollIntoView()}),bouton('alt','Pas maintenant',()=>{localStorage.setItem('carnet.sansnolio','1');demarrage()})));return}
+  z.append(carte('Les séances de ton coach',el('div','mut','Relie ton calendrier Garmin une fois : les séances prévues par ton coach arriveront ensuite toutes seules.'),bouton('noir','Relier mon calendrier',()=>{show('pro');$('pro-nolio').scrollIntoView()}),bouton('alt','Pas maintenant',()=>{localStorage.setItem('carnet.sansnolio','1');demarrage()})));return}
  if(!change(z,f.prenom,!!vuI,connu(),D.sorties.length>0))return;const l=[];
  if(!vuI)l.push(el('h2','','Mets Carnet sur ton téléphone'),...modeEmploi(),bouton('alt','C\'est fait',()=>{localStorage.setItem('carnet.installe','1');demarrage()}));
  if(!connu())l.push(bouton('noir','Faire connaissance avec le chat',()=>{show('chat');envoyer('Apprends à me connaître')},'chat'));
