@@ -39,7 +39,7 @@
 
 <div id="tete" hidden><header class="barre"><b>Carnet</b><button class="rond" id="sync-b" type="button" aria-label="Actualiser depuis Garmin"><svg class="ic"><use href="#i-maj"/></svg></button></header>
 <div class="mut" id="sync-t" role="status"></div>
-<div class="puces" id="puces"><button type="button" data-t="sem">Semaine</button><button type="button" data-t="add">Ajouter</button><button type="button" data-t="plan">Plan</button><button type="button" data-t="sea">Séances</button><button type="button" data-t="par">Parcours</button><button type="button" data-t="obj">Objectifs</button></div></div>
+<div class="puces" id="puces"><button type="button" data-t="sem">Semaine</button><button type="button" data-t="add">Ajouter</button><button type="button" data-t="obj">Objectifs</button></div></div>
 
 <section id="s-sem" hidden><div id="futur"></div><div id="passe"></div><button class="alt" id="more" type="button" hidden>Voir plus de semaines</button></section>
 <section id="s-add" hidden><h1>Ajouter une sortie</h1><p class="mut">Tes sorties Garmin arrivent seules. Ajoute ici ce qui n'est pas sur Garmin.</p><form class="card" id="f">
@@ -49,7 +49,7 @@
 <label for="min">Durée (minutes)</label><input id="min" inputmode="numeric" autocomplete="off" required>
 <label for="w">Puissance moyenne (W, vélo, facultatif)</label><input id="w" inputmode="numeric" autocomplete="off">
 <button class="go">Enregistrer</button><div class="mut" id="msg" role="status"></div></form></section>
-<section id="s-plan" hidden></section><section id="s-sea" hidden></section><section id="s-par" hidden></section><section id="s-obj" hidden></section>
+<section id="s-obj" hidden></section>
 
 <section id="s-chat" hidden><header class="barre"><button class="rond" id="ch-liste" type="button" aria-label="Mes conversations"><svg class="ic"><use href="#i-liste"/></svg></button><b>Chat</b><button class="rond" id="ch-neuf" type="button" aria-label="Nouvelle conversation"><svg class="ic"><use href="#i-plus"/></svg></button></header>
 <div id="ch-accueil"></div><div id="ch-fil" aria-live="polite"></div></section>

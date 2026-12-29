@@ -4,7 +4,7 @@ const URL_BASE='https://fycmhjjvungovkvnllei.supabase.co',CLE_PUBLIQUE='sb_publi
 const sb=supabase.createClient(URL_BASE,CLE_PUBLIQUE);
 
 // ---- Navigation ----
-const CAL=['sem','add','plan','sea','par','obj'],MENU=[...CAL,'chat','pro'];
+const CAL=['sem','add','obj'],MENU=[...CAL,'chat','pro'];
 let page_='login',avant='sem',hauteur=0;
 function show(t){if(MENU.includes(page_)&&!MENU.includes(t)){avant=page_;hauteur=scrollY}page_=t;
  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='s-'+t);$('tete').hidden=!CAL.includes(t);
@@ -65,7 +65,7 @@ function nomSemaine(l){const n=Math.round((midi(l)-midi(lundi(auj())))/6048e5);i
 function semaine(l,rs,ps){const z=el('div','sem'),h=el('button'),g=el('div'),s=el('div','mut'),corps=el('div'),fin=plusJ(l,6),actuelle=l===lundi(auj()),ouverte=ouvertes.get(l)??l>=lundi(auj());
  const fait=rs.reduce((a,r)=>a+r.duree_s,0),tss=rs.reduce((a,r)=>a+(+r.tss||0),0),reste=ps.filter(p=>!realisee.has(p.id)&&p.d>=auj()).reduce((a,p)=>a+prevSec(p),0);
  const bout=(v,t)=>{if(s.childNodes.length)s.append(' · ');s.append(el('b','',v),t)};
- if(fait||fin<auj())bout(dur(fait),rs.length?` en ${rs.length} sortie${rs.length>1?'s':''}`:'');if(tss){s.append(' · Charge ');s.append(el('b','',tss))}if(reste)bout(dur(reste),fait?' encore prévues':' prévues');if(!s.childNodes.length)s.textContent='Rien pour le moment';
+ if(fait||fin<auj())bout(dur(fait),rs.length?` en ${rs.length} sortie${rs.length>1?'s':''}`:'');if(tss){s.append(' · Charge ');s.append(el('b','',tss))}if(reste)bout(dur(reste),fait?' encore prévues':' prévues');if(!s.childNodes.length){const n=ps.filter(p=>p.sport!=='Repos').length;s.textContent=n?n+(n>1?' séances prévues':' séance prévue'):'Rien pour le moment'}
  h.type='button';h.setAttribute('aria-expanded',ouverte);g.append(el('h2','',nomSemaine(l)),s);h.append(g,icone('bas'));h.onclick=()=>{ouvertes.set(l,!ouverte);draw()};z.append(h,corps);if(!ouverte)return z;
  for(let d=l;d<=fin;d=plusJ(d,1)){const c=[...rs.filter(r=>r.d===d).sort((a,b)=>(a.debut||'')<(b.debut||'')?-1:1).map(r=>carteSortie(r)),...ps.filter(p=>p.d===d&&!realisee.has(p.id)&&!(p.sport==='Repos'&&d<auj())).map(p=>cartePrevue(p))];
   if(c.length)corps.append(jour(d,c));else if(actuelle&&d===auj())corps.append(jour(d,[el('div','card mut','Rien de prévu aujourd\'hui.')]))}
@@ -81,9 +81,8 @@ function draw(){relier();const cette=lundi(auj()),sem=new Map([[cette,[[],[]]]])
  const cles=[...sem.keys()].sort(),avenir=cles.filter(l=>l>=cette),passe=cles.filter(l=>l<cette&&(sem.get(l)[0].length||l>=plusJ(cette,-7))).reverse();
  if(D.fiche)$('futur').replaceChildren(...avenir.map(l=>semaine(l,...sem.get(l))));
  $('passe').replaceChildren(...passe.slice(0,semaines).map(l=>semaine(l,...sem.get(l))));$('more').hidden=passe.length<=semaines;
- const c=D.fiche?.contenu||{},pl=$('s-plan'),suite=D.prevues.filter(p=>p.d>=auj()),jours=[...new Set(suite.map(p=>p.d))];
- pl.replaceChildren(el('h1','','Plan'),el('div','mut','Pour le changer, demande-le dans le chat.'),...jours.map(d=>jour(d,suite.filter(p=>p.d===d).map(p=>cartePrevue(p)))));if(!jours.length)pl.append(el('div','card mut','Rien de prévu pour le moment.'));else if(c.plan?.note)pl.append(el('p','mut',c.plan.note));
- page('s-sea',c.seances);page('s-par',c.parcours);page('pro',c.profil);page('s-obj',c.objectifs);if(D.fiche?.prenom)$('pro-t').textContent=D.fiche.prenom;
+ const c=D.fiche?.contenu||{};if(D.prevues.some(p=>p.d>=auj()))$('futur').append(el('p','mut',(c.plan?.note?c.plan.note+' ':'')+'Pour changer une séance, demande-le dans le chat.'));
+ page('pro',c.profil);page('s-obj',c.objectifs);if(D.fiche?.prenom)$('pro-t').textContent=D.fiche.prenom;
  const s=D.sync;$('sync-b').hidden=!s;$('sync-t').textContent='';$('pro-g').textContent='Pas de compte Garmin relié.';
  if(s){const m=s.dernier_succes?Math.round((Date.now()-new Date(s.dernier_succes))/6e4):null;
   const quand=m==null?'':m<1?"à l'instant":m<60?'il y a '+m+' min':m<1440?'il y a '+Math.round(m/60)+' h':'il y a '+Math.round(m/1440)+' j';
