@@ -86,7 +86,10 @@ export async function sortieDetail(sb: SupabaseClient, id: string): Promise<stri
   return l.join("\n");
 }
 
-export async function donnees(sb: SupabaseClient, conversation: string | null, athlete: string | null = null): Promise<{ texte: string; suivi: boolean; dispos: Map<string, number> } | null> {
+// moyenne : secondes par semaine sur 4 semaines ; longues : plus longue sortie récente par sport.
+export type Lu = { texte: string; suivi: boolean; dispos: Map<string, number>; moyenne: number; longues: Map<string, number>; douleur: boolean };
+
+export async function donnees(sb: SupabaseClient, conversation: string | null, athlete: string | null = null): Promise<Lu | null> {
   const auj = aujourdhui(), lire = (t: string, c: string) => athlete ? sb.rpc("athlete_" + t, { p: athlete }).select(c) : sb.from(t).select(c);
   const [fiche, sorties, prevues, props, suivi, dispos, retours] = await Promise.all([
     athlete ? sb.rpc("athlete_fiche", { p: athlete }).maybeSingle() : sb.from("sportifs").select("prenom,ftp,contenu,infos,memoire,coach_id").maybeSingle(),
@@ -138,18 +141,31 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   l.push("\nTotaux par semaine (lundi) :\n" + ([...sem].map(([d, t]) => `- ${d}${plus(d, 7) > auj ? " (en cours)" : ""} : ${t.n} sorties, ${duree(t.s)}, charge ${t.tss || "inconnue"}${t.tss && t.trou ? " (incomplète, des sorties ne sont pas encore analysées)" : ""}`).join("\n") || "Aucune sortie."));
   const lundi0 = plus(lundi1, -7), quatre = [...sem].filter(([d]) => d < lundi0 && d >= plus(lundi0, -28)).reduce((a, [, t]) => a + t.s, 0) / 4;
   if (athlete && quatre) l.push(`Moyenne des 4 dernières semaines complètes : ${duree(quatre)} par semaine. Pars de là.`);
+  const longues = new Map<string, number>();
+  for (const r of liste) longues.set(r.sport, Math.max(longues.get(r.sport) ?? 0, r.duree_s));
+  const mal = /douleur|douloureu|bless|\bmal (au|à la|aux|à l)/i, avant = plus(auj, -14);
+  const douleur = retours.data.some((r) => r.d >= avant && (r.ressenti === "douleur" || mal.test(r.texte))) || liste.some((r) => r.d >= avant && mal.test(r.note ?? ""));
   const recentes = liste.filter((r) => r.d >= plus(auj, -28)).slice(0, athlete ? 18 : 25);
   l.push("\nSorties des 4 dernières semaines :\n" + (recentes.map((r) => "- " + sortieLigne(r)).join("\n") || "Aucune sortie enregistrée."));
 
   if (props.data?.length) l.push("\nDernière proposition affichée dans cette conversation :\n" + props.data.map((p) => p.acceptee ? "- acceptée : elle est dans le plan" : "- pas acceptée : " + (p.proposition as Seance[]).map((s) => seanceTexte(s)).join(" | ")).join("\n"));
-  return { texte: l.join("\n"), suivi: estSuivi, dispos: libre };
+  return { texte: l.join("\n"), suivi: estSuivi, dispos: libre, moyenne: quatre, longues, douleur };
 }
 
-// Séances posées un jour où l'athlète n'est pas disponible, ou plus longues que le temps donné.
-export const horsDispo = (l: Seance[], dispos: Map<string, number>) => l.flatMap((s) => {
-  const m = dispos.get(s.d), t = s.blocs?.reduce((a, b) => a + b.min, 0) ?? 0;
-  return m === undefined || s.sport === "Repos" || (m > 0 && t <= m * 1.05) ? [] : [`${s.titre} le ${jourLong(s.d)} ${s.d} (${dispoTexte(m)})`];
-});
+// Ce qu'un coach relirait à deux fois : hors disponibilités, volume ou séance qui montent trop vite, intensité malgré une douleur.
+export function aRevoir(l: Seance[], lu: Lu): string[] {
+  const min = (s: Seance) => s.blocs?.reduce((a, b) => a + b.min, 0) ?? 0, nom = (s: Seance) => `${s.titre} le ${jourLong(s.d)} ${s.d}`, r: string[] = [], sem = new Map<string, number>();
+  for (const s of l) {
+    const m = lu.dispos.get(s.d), t = min(s), longue = (lu.longues.get(s.sport) ?? 0) / 60, lundi = plus(s.d, -((new Date(s.d + "T12:00Z").getUTCDay() + 6) % 7));
+    if (s.sport === "Repos") continue;
+    sem.set(lundi, (sem.get(lundi) ?? 0) + t);
+    if (m !== undefined && (m === 0 || t > m * 1.05)) r.push(`${nom(s)} : disponibilité ce jour-là, ${dispoTexte(m)}`);
+    if (longue && t > Math.max(longue * 1.25, longue + 15, 45)) r.push(`${nom(s)} : ${duree(t * 60)}, alors que sa plus longue sortie récente en ${s.sport} fait ${duree(longue * 60)}`);
+    if (lu.douleur && s.sport === "Course" && s.blocs?.some((b) => b.z >= 4)) r.push(`${nom(s)} : intensité en course alors qu'une douleur est notée`);
+  }
+  if (lu.moyenne > 3600) for (const [d, t] of sem) if (t * 60 > lu.moyenne * 1.25) r.push(`semaine du ${d} : ${duree(t * 60)} au total pour ${duree(lu.moyenne)} par semaine en moyenne`);
+  return r;
+}
 
 // « corriger » : dernier essai, on répare ce qui peut l'être au lieu de refuser.
 export function verifierSeances(x: unknown, corriger = false): Seance[] {
