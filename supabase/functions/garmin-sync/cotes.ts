@@ -49,7 +49,7 @@ export function cotes(pts: Point[], puissance: boolean, normalisee: (w: number[]
   const l = bornes(alt).map(([a, b]): Cote | null => {
     const i = ici[a], j = ici[b], s = j - i, m = (b - a) * DX, g = alt[b] - alt[a];
     if (s < 40 || m / s > 14) return null; // plus de 50 km/h de moyenne en montée : voiture ou capteur faux
-    const pas = m > 25000 ? 2000 : m >= 1800 ? 1000 : m >= 900 ? 500 : 250, tr: number[] = [];
+    const pas = m > 25000 ? 2000 : m >= 1800 ? 1000 : m >= 900 ? 500 : 200, tr: number[] = [];
     for (let x = a; x < b;) {
       let y = Math.min(b, x + pas / DX);
       if (b - y < pas / DX * 0.4) y = b;
