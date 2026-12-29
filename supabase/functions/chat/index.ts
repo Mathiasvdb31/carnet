@@ -286,8 +286,8 @@ Deno.serve(async (req) => {
           if (reponse) ajouter("\n\n");
         }
       }
-      // Le nom interne d'un modèle n'a pas à être montré.
-      reponse = reponse.replace(/\s*\(?\b(velo|course|nat)_[a-z0-9_]+\b\)?/g, "").trim() || (proposition ? "Voici ma proposition." : "");
+      // Le nom interne d'un modèle n'a pas à être montré : « velo_vo2_long » devient « VO2max long ».
+      reponse = reponse.replace(/\b(?:velo|course|nat)_([a-z0-9_]+)\b/g, (_, x) => x.replace("vo2", "VO2max").replace("recup", "récupération").replace("anaerobie", "anaérobie").replace("cotes", "côtes").replace(/_/g, " ")).trim() || (proposition ? "Voici ma proposition." : "");
       if (!reponse) throw new Error("réponse vide");
       const { data, error } = await sb.from("messages").insert([
         { conversation_id: conversation, role: "user", texte, sortie_id: sortie, proposition: null },

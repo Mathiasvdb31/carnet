@@ -271,7 +271,7 @@ export function aRevoir(l: Seance[], lu: Lu, aujourdhuiVoulu = true, sans: strin
 
 // « corriger » : dernier essai, on répare ce qui peut l'être au lieu de refuser.
 // Une séance du catalogue (« modele ») est construite ici, à la dose du niveau.
-export function verifierSeances(x: unknown, corriger = false, lu: { niveau: Niveau; pas: number; ftp: number | null } = { niveau: 2, pas: 0, ftp: null }): Seance[] {
+export function verifierSeances(x: unknown, corriger = false, lu: { niveau: Niveau; pas: number; ftp: number | null; seuil?: number | null } = { niveau: 2, pas: 0, ftp: null }): Seance[] {
   const l = (x as { seances?: unknown })?.seances, auj = aujourdhui();
   if (!Array.isArray(l) || !l.length || l.length > 60) throw new Error("« seances » doit contenir de 1 à 60 séances");
   const bonnes = l.map((s, i) => {
@@ -286,8 +286,11 @@ export function verifierSeances(x: unknown, corriger = false, lu: { niveau: Nive
     if (voulu >= 0 && !jour.startsWith(JOURS[voulu])) throw faux(`le ${s.d} est un ${jour}, pas un ${s.jour.trim().slice(0, 12)}. Choisis la bonne date dans le calendrier`);
     const modele = typeof s.modele === "string" && MODELES[s.modele] ? s.modele as string : null, faite = modele && Array.isArray(s.blocs);
     if (modele && !faite) {
-      const D = Number(s.duree_min) || 0, ht = MODELES[modele].sport === "Vélo" && (s.ht === true || /\bht\b|home.?trainer/i.test(`${s.titre ?? ""} ${s.detail ?? ""}`));
+      // Distance dictée (« un run de 8 km ») : elle reste dans le titre, la durée est estimée à l'allure facile du niveau.
+      const k = MODELES[modele], km = Number(s.km) || Number(/(\d+(?:[.,]\d+)?)\s*km\b/i.exec(s.titre ?? "")?.[1].replace(",", ".")) || 0, parKm = k.sport === "Course" ? lu.seuil ? lu.seuil * 1.25 / 60 : [7.2, 6.2, 5.2, 4.5][lu.niveau - 1] : k.sport === "Vélo" ? 60 / [22, 26, 29, 32][lu.niveau - 1] : 0;
+      const loin = km > 0 && km <= 300 && parKm > 0 && /_(endurance|recup|long|progressif)$/.test(modele), D = loin ? Math.max(15, Math.round(km * parKm / 5) * 5) : Number(s.duree_min) || 0, ht = MODELES[modele].sport === "Vélo" && (s.ht === true || /\bht\b|home.?trainer/i.test(`${s.titre ?? ""} ${s.detail ?? ""}`));
       Object.assign(s, construire(modele, { n: lu.niveau, s: lu.pas, D: D >= 15 ? D : null, ht }), { sport: MODELES[modele].sport, deroule: "" });
+      if (loin) s.titre = s.titre.replace(/\d+ h( \d\d)?|\d+ min/, `${String(km).replace(".", ",")} km`);
     }
     if (!SPORTS.includes(s.sport)) throw faux("sport inconnu");
     if (s.sport === "Repos" && !s.titre) s.titre = "Repos";

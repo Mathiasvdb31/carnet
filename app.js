@@ -155,13 +155,16 @@ function entete(ic,t,sous,date){const h=el('div','titre'),x=el('div');x.append(e
 const seuilC=()=>D.fiche?.infos?.seuil_course;
 function repere(b,sport){if(sport==='Vélo'&&ftp()){const F=ftp();return b.p?` (${Math.round(b.p*F/5)*5} W)`:` (${b.z===1?'moins de '+Math.round(BORNES[0]*F):b.z===7?'plus de '+Math.round(BORNES[5]*F):Math.round(BORNES[b.z-2]*F)+' à '+Math.round(BORNES[b.z-1]*F)} W)`}
  return sport==='Course'&&seuilC()&&b.p?` (${allure(seuilC()/b.p,1)})`:''}
+const minutes=m=>{const s=Math.round(m*60);return s<60?s+' s':s%60?Math.floor(s/60)+' min '+String(s%60).padStart(2,'0'):s/60+' min'};
+// Répétitions regroupées ; la dernière n'a souvent pas de récupération, elle compte quand même.
+function lignesDeroule(b){const l=[];for(const x of versLignes(b)){const d=l[l.length-1];if(d&&d.n>1&&x.n===1&&!x.rec&&x.min===d.min&&x.z===d.z&&x.p===d.p)d.n++;else l.push(x)}return l}
 function chiffres(l){const c=el('div','chiffres');l.forEach(([n,v])=>{if(v==null||v===''||v===false)return;const d=el('div','',n);d.append(el('b','',v));c.append(d)});return c}
 function confirmer(b,sur,f){let arme=false;b.onclick=()=>{if(!arme){arme=true;b.textContent=sur;return}f(b)}}
 function ouvrirPrevue(p){const z=$('det'),s=prevSec(p);z.replaceChildren(...entete(ICONES[p.sport]||'autre',p.titre,p.sport+' · séance prévue'+(vu?{coach:' par toi',chat:' avec le chat',moi:' par l\'athlète',nolio:' dans son calendrier relié'}[p.origine]||'':{coach:' par ton coach',nolio:' par ton coach'}[p.origine]||''),longue(p.d)));if(p.masquee)z.append(el('p','mut','Cette séance a été retirée du plan ou remplacée. En l\'enregistrant à nouveau, tu la remets.'));
  if(s){const c=el('div','card grosbarres');c.append(barres(blocsPrevus(p.blocs),340,150,'Déroulé prévu'),chiffres([['Durée',dur(s)],['Charge estimée',p.sport==='Vélo'&&prevCharge(p)]]));z.append(c)}
  const ht=estHT(p)||estTest(p);if(p.detail){const c=el('div','card');if(ht)c.append(el('h2','','Explication'));c.append(el('div','texte',p.detail));z.append(c)}
  if(estTest(p)&&!p.masquee)z.append(carteTest(p));if(ht&&pourTrainer(p))z.append(carteTrainer(p));
- if(s){const c=el('div','card');c.append(el('h2','','Déroulé'));let i=0;const u=el('ol');while(i<p.blocs.length){const b=p.blocs[i];let t=`${dec(b.min).replace(',0','')} min en Z${b.z} · ${NOMS_Z[b.z-1]}`;t+=repere(b,p.sport);u.append(el('li','',t));i++}c.append(u);z.append(c)}
+ if(s){const c=el('div','card');c.append(el('h2','','Déroulé'));const u=el('ol');for(const x of lignesDeroule(p.blocs)){const zone=(b)=>`${minutes(b.min)} en Z${b.z} · ${NOMS_Z[b.z-1]}${repere(b,p.sport)}`;u.append(el('li','',x.n>1?`${x.n} × ${zone(x)}, récup ${minutes(x.rec)} en Z${x.zr}${repere({z:x.zr,p:x.pr},p.sport)}`:zone(x)))}c.append(u);z.append(c)}
  if(pourTrainer(p)&&!ht)z.append(carteTrainer(p));
  if(p.origine!=='nolio'&&!suivi()&&(vu||p.origine!=='coach')){const m=el('button','alt','Modifier');m.type='button';m.onclick=()=>editer(p);z.append(m)}
  const b=el('button','alt','Retirer du plan');b.type='button';confirmer(b,'Confirmer : retirer du plan',async()=>{const{error}=await sb.rpc('deprevoir',{p_id:p.id});if(error){b.textContent='Échec, réessaie';return}show(avant);refresh()});if(!suivi()&&(!p.masquee||p.origine==='coach'))z.append(b);
@@ -207,7 +210,7 @@ function lecture(a){const l=[];
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v15';let saisie=0,neuve=false;
+const VERSION='carnet-v16';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&!dictee&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;

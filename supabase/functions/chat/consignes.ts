@@ -104,6 +104,7 @@ const seances = {
       modele: { type: "string", enum: ["", ...CODES], description: "Séance du catalogue. Vide si le coach a dicté le contenu" },
       ht: { type: "boolean", description: "Vrai pour une séance de vélo sur home trainer" },
       duree_min: { type: "number", description: "Durée totale en minutes. 0 : durée normale du modèle, ou repos" },
+      km: { type: "number", description: "Distance, seulement si elle est dictée (« un run de 8 km »)" },
       titre: { type: "string", description: "Sans modèle : titre court, par exemple « Seuil HT 1 h »" },
       detail: { type: "string", description: "Sans modèle : but, cadence, terrain, sensation, en 250 caractères au plus, sans répéter le déroulé" },
       deroule: { type: "string", description: "Sans modèle : tout le déroulé dans l'ordre, en minutes et zones de 1 à 7 ; le total fait duree_min. « 15Z2 5x(3Z5 2Z1) 10Z1 ». 30 s = 0.5. Watts dictés à vélo : « 20@250W ». Vide pour un repos ou de la musculation" },
