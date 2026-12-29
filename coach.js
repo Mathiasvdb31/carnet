@@ -49,7 +49,7 @@ async function creerLien(z,pour,nouveau){z.replaceChildren(el('p','mut',pour||no
 $('inviter').onclick=()=>creerLien($('ath-lien'));
 
 // ---- Ce qui change selon la personne ----
-function dessinerCoach(){const f=D.fiche;$('barre-moi').hidden=!!vu;$('barre-ath').hidden=!vu;$('ath-n').textContent=vu?complet(vu):'';if(!vu)$('nav-ath').hidden=!f?.est_coach;
+function dessinerCoach(){const f=D.fiche;$('accueil').hidden=!!vu;$('barre-moi').hidden=!!vu;$('barre-ath').hidden=!vu;$('ath-n').textContent=vu?complet(vu):'';if(!vu)$('nav-ath').hidden=!f?.est_coach;
  const[,a,o]=$('puces').children;a.hidden=!!vu;o.textContent=vu?'Profil':'Objectifs';$('prevoir').hidden=!f;$('prevoir').lastChild.textContent=vu?'Prévoir une séance pour '+vu.prenom:'Prévoir une séance';
  $('add-fit').hidden=!!D.sync;$('add-t').textContent=D.sync?'Tes sorties Garmin arrivent seules. Ajoute ici ce qui n\'est pas sur Garmin.':'Ajoute ta sortie avec son fichier, ou à la main plus bas.';
  if(!f)return;const obj=$('s-obj');
@@ -113,7 +113,7 @@ $('fit').onchange=async()=>{const l=[...$('fit').files],m=$('fit-m');$('fit').va
 let edite=null,lignes=[];
 const versBlocs=l=>l.flatMap(x=>Array.from({length:x.n},()=>[{min:x.min,z:x.z},...(x.rec?[{min:x.rec,z:x.zr||1}]:[])]).flat());
 function versLignes(b){const l=[],eg=(i,j)=>b[i]&&b[j]&&b[i].min===b[j].min&&b[i].z===b[j].z;for(let i=0;i<b.length;){let n=1;if(b[i+1]&&b[i+1].z<b[i].z)while(eg(i,i+2*n)&&eg(i+1,i+1+2*n))n++;if(n>1){l.push({n,min:b[i].min,z:b[i].z,rec:b[i+1].min,zr:b[i+1].z});i+=2*n}else{l.push({n:1,min:b[i].min,z:b[i].z,rec:0});i++}}return l}
-function editer(p){edite=p||null;$('pv-h').textContent=p?'Modifier la séance':vu?'Pour '+vu.prenom:'Prévoir une séance';$('pf').reset();$('pv-d').value=p?.d||auj();if(p){$('pv-sp').value=p.sport;$('pv-t').value=p.titre;$('pv-c').value=p.detail||''}lignes=p?.blocs?versLignes(p.blocs):[];$('pv-m').textContent='';dessinerLignes();show('prev')}
+function editer(p,d){edite=p||null;$('pv-h').textContent=p?'Modifier la séance':vu?'Pour '+vu.prenom:'Prévoir une séance';$('pf').reset();$('pv-d').value=p?.d||d||auj();if(p){$('pv-sp').value=p.sport;$('pv-t').value=p.titre;$('pv-c').value=p.detail||''}lignes=p?.blocs?versLignes(p.blocs):[];$('pv-m').textContent='';dessinerLignes();show('prev')}
 function dessinerLignes(){$('pv-bl').hidden=$('pv-sp').value==='Repos';$('pv-l').replaceChildren(...lignes.map((x,i)=>{const d=el('div','bloc'),num=(cle,t,mn)=>{const n=el('input');n.inputMode='decimal';n.value=x[cle]?String(x[cle]).replace('.',','):'';n.placeholder=mn?'1':'0';n.setAttribute('aria-label',t);n.oninput=()=>{const v=Number(n.value.replace(',','.'));x[cle]=cle==='n'?Math.max(1,Math.min(60,Math.round(v)||1)):v>0?v:0;apercu()};const l=el('label','',t);l.append(n);return l};
   const z=el('select');NOMS_Z.forEach((_,k)=>{const o=el('option','','Z'+(k+1));o.value=k+1;z.append(o)});z.value=x.z;z.onchange=()=>{x.z=+z.value;apercu()};const lz=el('label','','Zone');lz.append(z);const s=el('button');s.type='button';s.setAttribute('aria-label','Retirer ce bloc');s.append(icone('fermer'));s.onclick=()=>{lignes.splice(i,1);dessinerLignes()};
   d.append(num('n','Fois',1),num('min','Minutes'),lz,num('rec','Récup'),s);return d}));apercu()}

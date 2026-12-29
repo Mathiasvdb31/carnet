@@ -6,9 +6,11 @@ const sb=supabase.createClient(URL_BASE,CLE_PUBLIQUE);
 // ---- Navigation ----
 const CAL=['sem','add','obj'],MENU=[...CAL,'chat','ath','pro'];
 let page_='login',avant='sem',hauteur=0;
+// Sur un grand écran : menu à gauche et semaine en 7 colonnes. Le téléphone garde sa présentation.
+const PC=matchMedia('(min-width:1100px)');PC.onchange=()=>{draw();show(page_)};
 function show(t){if(MENU.includes(page_)&&!MENU.includes(t)){avant=page_;hauteur=scrollY}page_=t;
  document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!=='s-'+t);$('tete').hidden=!CAL.includes(t);
- document.querySelector('nav').hidden=['login','inv','det','prev'].includes(t);$('flotte').hidden=['login','inv','prev'].includes(t);$('analyser').hidden=t!=='det'||!$('analyser').onclick||!!vu;$('ch-f').hidden=t!=='chat';
+ const seul=['login','inv'].includes(t);document.querySelector('nav').hidden=seul||(!PC.matches&&['det','prev'].includes(t));$('flotte').hidden=seul||(!PC.matches&&t==='prev');document.body.classList.toggle('menu',PC.matches&&!seul);$('analyser').hidden=t!=='det'||!$('analyser').onclick||!!vu;$('ch-f').hidden=t!=='chat';
  document.querySelectorAll('nav button').forEach(b=>b.toggleAttribute('aria-current',b.dataset.n===(vu?'ath':CAL.includes(t)?'cal':t==='conv'?'chat':t)));
  document.querySelectorAll('#puces button').forEach(b=>{const on=b.dataset.t===t;b.toggleAttribute('aria-current',on);if(on)$('puces').scrollTo({left:b.offsetLeft-120})});scrollTo(0,0)}
 let dernierCal='sem';
@@ -69,9 +71,10 @@ function semaine(l,rs,ps){const z=el('div','sem'),h=el('button'),g=el('div'),s=e
  const fait=rs.reduce((a,r)=>a+r.duree_s,0),tss=rs.reduce((a,r)=>a+(+r.tss||0),0),reste=ps.filter(p=>!p.masquee&&!realisee.has(p.id)&&p.d>=auj()).reduce((a,p)=>a+prevSec(p),0);
  const bout=(v,t)=>{if(s.childNodes.length)s.append(' · ');s.append(el('b','',v),t)};
  if(fait||fin<auj())bout(dur(fait),rs.length?` en ${rs.length} sortie${rs.length>1?'s':''}`:'');if(tss){s.append(' · Charge ');s.append(el('b','',tss))}if(reste)bout(dur(reste),fait?' encore prévues':' prévues');if(!s.childNodes.length){const n=ps.filter(p=>p.sport!=='Repos'&&!p.masquee).length;s.textContent=n?n+(n>1?' séances prévues':' séance prévue'):'Rien pour le moment'}
- h.type='button';h.setAttribute('aria-expanded',ouverte);g.append(el('h2','',nomSemaine(l)),s);h.append(g,icone('bas'));h.onclick=()=>{ouvertes.set(l,!ouverte);draw()};z.append(h,corps);if(!ouverte)return z;
+ h.type='button';h.setAttribute('aria-expanded',ouverte);g.append(el('h2','',nomSemaine(l)),s);h.append(g,icone('bas'));h.onclick=()=>{ouvertes.set(l,!ouverte);draw()};z.append(h,corps);if(!ouverte)return z;if(PC.matches)corps.className='sept';
  for(let d=l;d<=fin;d=plusJ(d,1)){const c=[...rs.filter(r=>r.d===d).sort((a,b)=>(a.debut||'')<(b.debut||'')?-1:1).map(r=>carteSortie(r)),...ps.filter(p=>p.d===d&&!realisee.has(p.id)&&!(p.sport==='Repos'&&d<auj())).map(p=>cartePrevue(p))];
-  if(c.length)corps.append(jour(d,c));else if(actuelle&&d===auj())corps.append(jour(d,[el('div','card mut','Rien de prévu aujourd\'hui.')]))}
+  if(PC.matches){if(D.fiche&&d>=auj()){const b=el('button','plusjour');b.type='button';b.setAttribute('aria-label','Prévoir une séance le '+longue(d));b.append(icone('plus'));b.onclick=()=>editer(null,d);c.push(b)}corps.append(jour(d,c))}
+  else if(c.length)corps.append(jour(d,c));else if(actuelle&&d===auj())corps.append(jour(d,[el('div','card mut','Rien de prévu aujourd\'hui.')]))}
  return z}
 
 function page(id,p){const s=$(id);s.replaceChildren();if(!p)return;if(id!=='pro')s.append(el('h1','',p.titre));let grille=null;
@@ -81,6 +84,7 @@ function page(id,p){const s=$(id);s.replaceChildren();if(!p)return;if(id!=='pro'
 
 function draw(){relier();const cette=lundi(auj()),sem=new Map([[cette,[[],[]]]]);
  const dans=(d,i,x)=>{const l=lundi(d);if(!sem.has(l))sem.set(l,[[],[]]);sem.get(l)[i].push(x)};faites.forEach(r=>dans(r.d,0,r));D.prevues.forEach(p=>(vu||!p.masquee)&&dans(p.d,1,p));
+ if(PC.matches)for(const n of[7,14,21])if(!sem.has(plusJ(cette,n)))sem.set(plusJ(cette,n),[[],[]]);
  const cles=[...sem.keys()].sort(),avenir=cles.filter(l=>l>=cette),passe=cles.filter(l=>l<cette&&(sem.get(l)[0].length||l>=plusJ(cette,-7))).reverse();
  if(D.fiche)$('futur').replaceChildren(...avenir.map(l=>semaine(l,...sem.get(l))));
  $('passe').replaceChildren(...passe.slice(0,semaines).map(l=>semaine(l,...sem.get(l))));$('more').hidden=passe.length<=semaines;
@@ -192,7 +196,7 @@ function lecture(a){const l=[];
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v7';let saisie=0,neuve=false;
+const VERSION='carnet-v8';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;
