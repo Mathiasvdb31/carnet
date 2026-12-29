@@ -49,7 +49,7 @@ export async function sortieDetail(sb: SupabaseClient, id: string): Promise<stri
     for (let i = 0; i < a.blocs.length; i += 2) b.push(`${a.blocs[i]}s@${a.puissance ? a.blocs[i + 1] + "W" : a.blocs[i + 1] / 10 + "km/h"}`);
     l.push("Déroulé résumé : " + b.join(" "));
   }
-  if (a?.tours?.length > 1) l.push("Tours : " + a.tours.slice(0, 30).map((t: { s: number; km: number; w: number | null }, i: number) => `${i + 1}) ${t.km} km en ${court(t.s)}${t.w ? ` à ${t.w} W` : ""}`).join(" ; "));
+  if (a?.tours?.length > 1) l.push("Tours : " + a.tours.slice(0, 12).map((t: { s: number; km: number; w: number | null }, i: number) => `${i + 1}) ${t.km} km en ${court(t.s)}${t.w ? ` à ${t.w} W` : ""}`).join(" ; "));
   if (!a) l.push(r.detail_etat === "attente" ? "Analyse détaillée pas encore disponible." : "Pas de fichier détaillé pour cette sortie.");
   return l.join("\n");
 }
@@ -60,9 +60,9 @@ export async function donnees(sb: SupabaseClient, conversation: string | null): 
     sb.from("sportifs").select("ftp,contenu").maybeSingle(),
     sb.from("sorties").select("d,sport,source,km,duree_s,deplus,w_moy,w_norm,note,tss:detail->tss,np:detail->np")
       .gte("d", plus(auj, -56)).order("d", { ascending: false }).order("debut", { ascending: false }).limit(200),
-    sb.from("prevues").select("d,sport,titre,detail,blocs").gte("d", plus(auj, -7)).lte("d", plus(auj, 60)).order("d").order("id"),
+    sb.from("prevues").select("d,sport,titre,detail,blocs").gte("d", plus(auj, -7)).lte("d", plus(auj, 21)).order("d").order("id"),
     conversation
-      ? sb.from("messages").select("proposition,acceptee").eq("conversation_id", conversation).not("proposition", "is", null).order("id")
+      ? sb.from("messages").select("proposition,acceptee").eq("conversation_id", conversation).not("proposition", "is", null).order("id", { ascending: false }).limit(1)
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (fiche.error || sorties.error || prevues.error || props.error) throw new Error("lecture des données impossible");
@@ -70,7 +70,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null): 
   const f = fiche.data.ftp, c = fiche.data.contenu ?? {}, l: string[] = [`Aujourd'hui : ${jourLong(auj)} ${auj}`];
 
   if (f) l.push(`FTP vélo : ${f} W. Zones de puissance : ` + BORNES.map((b, i) => `Z${i + 1} jusqu'à ${Math.round(b * f)} W`).join(", ") + ", Z7 au-delà. Charge = TSS.");
-  for (const k of ["profil", "objectifs", "seances", "parcours"]) {
+  for (const k of ["profil", "objectifs"]) {
     const p = c[k];
     if (!p) continue;
     // deno-lint-ignore no-explicit-any
@@ -81,15 +81,16 @@ export async function donnees(sb: SupabaseClient, conversation: string | null): 
   // Une saisie manuelle déjà présente via Garmin ne compte qu'une fois.
   const g = sorties.data.filter((r) => r.source === "garmin");
   const liste = sorties.data.filter((r) => r.source === "garmin" || !g.some((x) => x.d === r.d && x.sport === r.sport && Math.abs(x.km - r.km) <= Math.max(0.5, r.km * 0.05)));
-  const sem = new Map<string, { s: number; tss: number; n: number }>();
+  const sem = new Map<string, { s: number; tss: number; n: number; trou: boolean }>();
   for (const r of liste) {
-    const lundi = plus(r.d, -((new Date(r.d + "T12:00Z").getUTCDay() + 6) % 7)), t = sem.get(lundi) ?? { s: 0, tss: 0, n: 0 };
-    t.s += r.duree_s; t.tss += Number(r.tss ?? 0); t.n++; sem.set(lundi, t);
+    const lundi = plus(r.d, -((new Date(r.d + "T12:00Z").getUTCDay() + 6) % 7)), t = sem.get(lundi) ?? { s: 0, tss: 0, n: 0, trou: false };
+    t.s += r.duree_s; t.tss += Number(r.tss ?? 0); t.n++; t.trou ||= r.sport === "Vélo" && r.tss == null; sem.set(lundi, t);
   }
-  l.push("\nTotaux par semaine (lundi) :\n" + ([...sem].map(([d, t]) => `- ${d} : ${t.n} sorties, ${duree(t.s)}, charge ${t.tss || "inconnue"}`).join("\n") || "Aucune sortie."));
-  l.push("\nSorties des 8 dernières semaines :\n" + (liste.map((r) => "- " + sortieLigne(r)).join("\n") || "Aucune sortie enregistrée."));
+  l.push("\nTotaux par semaine (lundi) :\n" + ([...sem].map(([d, t]) => `- ${d} : ${t.n} sorties, ${duree(t.s)}, charge ${t.tss || "inconnue"}${t.tss && t.trou ? " (incomplète, des sorties ne sont pas encore analysées)" : ""}`).join("\n") || "Aucune sortie."));
+  const recentes = liste.filter((r) => r.d >= plus(auj, -28)).slice(0, 25);
+  l.push("\nSorties des 4 dernières semaines :\n" + (recentes.map((r) => "- " + sortieLigne(r)).join("\n") || "Aucune sortie enregistrée."));
 
-  if (props.data?.length) l.push("\nPropositions déjà affichées dans cette conversation :\n" + props.data.map((p) => `- ${p.acceptee ? "acceptée" : "pas acceptée"} : ` + (p.proposition as Seance[]).map(seanceTexte).join(" | ")).join("\n"));
+  if (props.data?.length) l.push("\nDernière proposition affichée dans cette conversation :\n" + props.data.map((p) => `- ${p.acceptee ? "acceptée" : "pas acceptée"} : ` + (p.proposition as Seance[]).map(seanceTexte).join(" | ")).join("\n"));
   return l.join("\n");
 }
 
