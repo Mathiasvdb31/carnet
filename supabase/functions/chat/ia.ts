@@ -85,7 +85,8 @@ export async function demander(cle: string, messages: Message[], outils: Outil[]
   // Un plan est long à écrire : d'abord un modèle dont la limite gratuite le permet.
   if (plan) noms = [...noms].sort((a, b) => +/gpt-oss-120b/.test(b) - +/gpt-oss-120b/.test(a));
   for (const model of noms) {
-    for (const extra of [reglages(model, plan), {}]) {
+    const essais = [reglages(model, plan), {}];
+    for (const extra of essais) {
       try {
         const x = await flux(cle, {
           model, messages, max_completion_tokens: plan ? 3500 : 2500, temperature: plan ? 0.2 : 0.4, ...extra,
@@ -98,16 +99,24 @@ export async function demander(cle: string, messages: Message[], outils: Outil[]
         if (!(e instanceof IaErreur)) throw e;
         console.error("ia", model, e.status, e.message.slice(0, 200));
         if (e.status === 401 || e.commence) throw e;
+        // La limite gratuite se compte par minute : pour un plan, mieux vaut attendre un peu le bon modèle que d'en prendre un moins bon.
+        if (plan && !attendu && /gpt-oss-120b/.test(model) && e.status === 429 && e.attente > 0 && e.attente <= 35) {
+          console.log("ia attente", e.attente);
+          attendu = true;
+          await new Promise((f) => setTimeout(f, (e.attente + 1) * 1000));
+          essais.splice(essais.indexOf(extra) + 1, 0, extra);
+          continue;
+        }
         erreurs.push(e);
         // Un réglage refusé : même modèle sans réglage. Sinon (limite, panne, modèle retiré) : modèle suivant.
         if (e.status !== 400) break;
       }
     }
   }
-  const limites = erreurs.filter((e) => e.status === 429);
+  const limites = erreurs.filter((e) => e.status === 429).sort((a, b) => (a.attente || 1e9) - (b.attente || 1e9));
   if (limites.length) {
-    const x = limites.reduce((a, b) => b.attente < a.attente ? b : a);
-    // La limite gratuite se compte par minute : une courte attente vaut mieux qu'une erreur.
+    const x = limites[0];
+    // Une courte attente vaut mieux qu'une erreur.
     if (attendu || !(x.attente > 0 && x.attente <= 45)) throw x;
     console.log("ia attente", x.attente);
     await new Promise((f) => setTimeout(f, (x.attente + 1) * 1000));

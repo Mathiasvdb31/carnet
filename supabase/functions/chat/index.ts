@@ -130,6 +130,7 @@ Deno.serve(async (req) => {
     try {
       let reponse = "", proposition: Seance[] | null = null, retenu = false, revu = false;
       const attendu = role === "seul" && veutUnPlan(texte), controle = !!athlete || attendu;
+      let secours: { l: Seance[]; dit: string; doutes: string[] } | null = null;
       let retour: { id: number; d: string; ressenti: string; texte: string } | null = null;
       const ajouter = (t: string) => { reponse += t; dire({ t }); };
       const retenir = async (x: unknown) => {
@@ -140,7 +141,16 @@ Deno.serve(async (req) => {
       };
       for (let tour = 0; tour < 3 && !proposition; tour++) {
         // Quand un plan est attendu, le texte n'est montré qu'une fois contrôlé.
-        const m = await demander(cle, messages, outils(role), controle ? () => {} : ajouter, !!athlete);
+        let m;
+        try {
+          m = await demander(cle, messages, outils(role), controle ? () => {} : ajouter, !!athlete);
+        } catch (e) {
+          if (!secours) throw e;
+          // La correction n'a pas pu se faire (limite gratuite) : le coach reçoit la première version, avec ce qui est à vérifier.
+          proposition = secours.l;
+          ajouter(`${secours.dit}\n\n**À vérifier avant d'accepter :**\n${secours.doutes.map((x) => "- " + x).join("\n")}`);
+          break;
+        }
         if (attendu && tour === 0 && !m.appels.some((x) => x.nom === "proposer_plan")) {
           console.error("refusé", tour, "aucune proposition");
           messages.push({ role: "user", content: "Propose-le maintenant avec l'outil proposer_plan, pour que je puisse l'accepter. Seulement si le jour ou l'activité manque, pose une question courte, sans dire que c'est noté." });
@@ -185,6 +195,7 @@ Deno.serve(async (req) => {
           // Signalé une seule fois : le coach a le droit d'en décider autrement.
           if (doutes.length && !revu && tour < 2) {
             revu = true;
+            secours = { l, dit: typeof x.explication === "string" ? x.explication.trim().slice(0, 1500) : "", doutes };
             throw new Error(`à revoir : ${doutes.join(" ; ")}. Raccourcis, adoucis ou déplace ces séances, sauf celles que le coach a lui-même demandées ainsi : garde-les et préviens-le dans l'explication`);
           }
           proposition = l;
