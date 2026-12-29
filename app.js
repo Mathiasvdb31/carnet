@@ -157,6 +157,7 @@ function ouvrirPrevue(p){const z=$('det'),s=prevSec(p);z.replaceChildren(...ente
  if(s){const c=el('div','card grosbarres');c.append(barres(blocsPrevus(p.blocs),340,150,'Déroulé prévu'),chiffres([['Durée',dur(s)],['Charge estimée',p.sport==='Vélo'&&prevCharge(p)]]));z.append(c)}
  if(p.detail)z.append(el('div','card texte',p.detail));
  if(s){const c=el('div','card');c.append(el('h2','','Déroulé'));let i=0;const u=el('ol');while(i<p.blocs.length){const b=p.blocs[i];let t=`${dec(b.min).replace(',0','')} min en Z${b.z} · ${NOMS_Z[b.z-1]}`;if(ftp()&&p.sport==='Vélo')t+=` (${b.z===1?'moins de '+Math.round(BORNES[0]*ftp()):b.z===7?'plus de '+Math.round(BORNES[5]*ftp()):Math.round(BORNES[b.z-2]*ftp())+' à '+Math.round(BORNES[b.z-1]*ftp())} W)`;u.append(el('li','',t));i++}c.append(u);z.append(c)}
+ if(pourTrainer(p))z.append(carteTrainer(p));
  if(p.origine!=='nolio'&&!suivi()&&(vu||p.origine!=='coach')){const m=el('button','alt','Modifier');m.type='button';m.onclick=()=>editer(p);z.append(m)}
  const b=el('button','alt','Retirer du plan');b.type='button';confirmer(b,'Confirmer : retirer du plan',async()=>{const{error}=await sb.rpc('deprevoir',{p_id:p.id});if(error){b.textContent='Échec, réessaie';return}show(avant);refresh()});if(!suivi()&&(!p.masquee||p.origine==='coach'))z.append(b);
  $('analyser').onclick=()=>{chatVide();show('chat');$('ch-t').value=`À propos de la séance « ${p.titre} » du ${longue(p.d)} : `;$('ch-t').focus()};$('analyser').lastChild.textContent='En parler';show('det')}
@@ -201,7 +202,7 @@ function lecture(a){const l=[];
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v11';let saisie=0,neuve=false;
+const VERSION='carnet-v12';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&!dictee&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;
