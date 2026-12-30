@@ -12,11 +12,14 @@ const cors = {
 };
 const json = (o: unknown, status = 200) => Response.json(o, { status, headers: cors });
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
-// Le numéro de l'application est public (il figure dans l'adresse de la page d'accord) ; le code secret reste chez Supabase.
-const CLIENT = Deno.env.get("INTERVALS_CLIENT_ID")?.trim() || "3099", SECRET = Deno.env.get("INTERVALS_CLIENT_SECRET")?.trim();
+// Le numéro de l'application est public (il figure dans l'adresse de la page d'accord) ; le code secret est dans le coffre de la base.
+const CLIENT = Deno.env.get("INTERVALS_CLIENT_ID")?.trim() || "3099";
+let code_: string | undefined = Deno.env.get("INTERVALS_CLIENT_SECRET")?.trim();
+const codeAppli = async () => code_ ||= (ok(await db.rpc("montre_code_application")) as string | null) ?? undefined;
 // À passer à true quand intervals.icu a accepté l'application : avant, leur page d'accord refuse tout le monde.
 const ACCEPTEE = false;
-const OUVERT = !!SECRET && (ACCEPTEE || ICU !== "https://intervals.icu");
+const ouvert = async () => (ACCEPTEE || ICU !== "https://intervals.icu") && !!await codeAppli();
+const echanger = async (code: string) => fetch(ICU + "/api/oauth/token", { method: "POST", body: new URLSearchParams({ client_id: CLIENT, client_secret: await codeAppli() ?? "", code }), signal: AbortSignal.timeout(30000) });
 const PORTEES = "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE";
 const JOURS = 14, FICHIERS = 5;
 
@@ -129,7 +132,7 @@ async function revenir(u: URL) {
   if (!code || !/^[0-9a-f]{48}$/.test(etat)) return retour("perime");
   const qui = (ok(await db.rpc("montre_etat_prendre", { p_etat: etat })) as { user_id: string; prenom: string }[])[0];
   if (!qui) return retour("perime");
-  const r = await fetch(ICU + "/api/oauth/token", { method: "POST", body: new URLSearchParams({ client_id: CLIENT, client_secret: SECRET!, code }), signal: AbortSignal.timeout(30000) });
+  const r = await echanger(code);
   if (!r.ok) { console.error("jeton", r.status); return retour("echec"); }
   const j = await r.json();
   if (!j.access_token || !j.athlete?.id) return retour("echec");
@@ -146,6 +149,8 @@ Deno.serve(async (req) => {
   if (secret) {
     const { data } = await db.rpc("verifier_secret_synchro", { s: secret });
     if (data !== true) return json({ erreur: "Refusé" }, 401);
+    // Essai du code de l'application, avec un faux accord : dit seulement ce que répond intervals.icu.
+    if ((await req.json().catch(() => ({}))).essai) { const r = await echanger("essai"); return json({ statut: r.status, reponse: (await r.text()).slice(0, 300) }); }
     const l = ok(await db.rpc("montres_a_faire", { p_max: 10 })) as Montre[], bilan = [];
     for (const m of l) { const r = await synchroniser(m).catch((e) => { console.error("montre", String(e)); return null; }); bilan.push(r); }
     return json({ montres: l.length, envoyees: bilan.reduce((s, r) => s + (r?.change ?? 0), 0), sorties: bilan.reduce((s, r) => s + (r?.nouvelles ?? 0), 0) });
@@ -156,13 +161,13 @@ Deno.serve(async (req) => {
   const { action, athlete } = await req.json().catch(() => ({}));
   try {
     if (action === "lien") {
-      if (!OUVERT) return json({ erreur: "La liaison n'est pas encore ouverte : Carnet attend l'accord d'intervals.icu." }, 409);
+      if (!await ouvert()) return json({ erreur: "La liaison n'est pas encore ouverte : Carnet attend l'accord d'intervals.icu." }, 409);
       const etat = ok(await db.rpc("montre_etat_creer", { p_user: moi }));
       if (!etat) return json({ erreur: "Ce compte ne peut pas être relié ici." }, 409);
       const q = new URLSearchParams({ client_id: CLIENT, redirect_uri: `${Deno.env.get("SUPABASE_URL")}/functions/v1/montre`, scope: PORTEES, state: etat });
       return json({ url: `${ICU}/oauth/authorize?${q}` });
     }
-    if (action === "ouvert") return json({ ouvert: OUVERT });
+    if (action === "ouvert") return json({ ouvert: await ouvert() });
     if (action === "couper") {
       const m = (ok(await db.rpc("montre_jeton", { p_user: moi })) as { jeton: string; envoye: Montre["envoye"] }[])[0];
       if (m) {
