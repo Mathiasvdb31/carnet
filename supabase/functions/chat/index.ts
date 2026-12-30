@@ -93,6 +93,14 @@ export function sportVoulu(t: string): { surtout: string | null; seul: boolean }
   return { surtout: m ? nomSport(m[1]) : null, seul: false };
 }
 
+// « 3 séances », « 4 fois par semaine » : le nombre voulu, même si l'IA l'oublie. « 2 séances de seuil » n'est pas un total.
+const NB: Record<string, number> = { une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7 };
+export function seancesDites(t: string): number | null {
+  const fin = "\\s*(?:$|[.,;:!?)\\n]|par semaine|\\/ ?sem|cette semaine|la semaine|pour|maxi?\\b|maximum|seulement)";
+  const l = [...t.matchAll(new RegExp(`(?<![\\d,.])\\b(\\d{1,2}|une|deux|trois|quatre|cinq|six|sept)\\s+(?:petites? )?(?:(?:séances?|seances?|entra[iî]nements?)(?:\\s+(?:de course(?: à pied)?|à pied|de vélo|de sport))?(?=${fin})|fois (?:par|la|\\/) ?semaine)`, "gi"))].map((m) => NB[m[1].toLowerCase()] ?? Number(m[1]));
+  return l.length === 1 && l[0] >= 1 && l[0] <= 14 && !/\b(ajoute|en plus|de plus|remplace|déplace)/i.test(t) ? l[0] : null;
+}
+
 // Le cadre donné par l'IA, remis dans des limites sensées.
 function cadre(x: Dit, dites: string) {
   const auj = aujourdhui(), tot = /aujourd|ce (soir|midi|matin)|tantôt|maintenant/i.test(dites) ? auj : plus(auj, 1);
@@ -104,7 +112,7 @@ function cadre(x: Dit, dites: string) {
   return {
     surtout: voulu.surtout,
     debut, semaines: Math.min(5, n + ([5, 6, 0].includes(numJour(debut)) ? 1 : 0)), sports: voulu.seul ? [voulu.surtout!] : [...new Set(sports)], accents: [...new Set(liste(x.travailler).filter((a) => ACCENTS.includes(a)))],
-    heures: heuresDites(dites) ?? nombre(x.heures, 1, 30), parSemaine: nombre(x.seances_par_semaine, 1, 14), doublettes: x.doublettes === true, ht: x.ht === true, maxHt: nombre(x.max_ht_min, 20, 300),
+    heures: heuresDites(dites) ?? nombre(x.heures, 1, 30), parSemaine: seancesDites(dites) ?? nombre(x.seances_par_semaine, 1, 14), doublettes: x.doublettes === true, ht: x.ht === true, maxHt: nombre(x.max_ht_min, 20, 300),
     repos: liste(x.jours_repos).map(jour).filter((j) => j >= 0), longue: jour(x.jour_longue) >= 0 ? jour(x.jour_longue) : null, sansFractionne: liste(x.sans_fractionne),
     remplacer: x.remplacer === true, ignorerDispos: x.depasser_dispos === true, sansTest: x.sans_test === true,
   };
