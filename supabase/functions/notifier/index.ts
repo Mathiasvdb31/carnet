@@ -25,7 +25,8 @@ async function cles(): Promise<Cles> {
 async function pousser(l: (Appareil & { titre: string; texte: string; lien: string })[]) {
   const c = await cles();
   return await Promise.all(l.map(async (x) => {
-    const s = await envoyer(x, { titre: x.titre, texte: x.texte, lien: x.lien }, c, CONTACT);
+    // Un appareil qui pose problème n'empêche pas les autres de recevoir.
+    const s = await envoyer(x, { titre: x.titre, texte: x.texte, lien: x.lien }, c, CONTACT).catch((e) => (console.error("envoi", (e as Error).message), 0));
     // Appareil désinscrit ou appli supprimée.
     if (s === 404 || s === 410) await db.rpc("appareil_perdu", { p_endpoint: x.endpoint });
     return s;
@@ -40,14 +41,21 @@ Deno.serve(async (req) => {
     if (secret) {
       const { data } = await db.rpc("verifier_secret_synchro", { s: secret });
       if (data !== true) return json({ erreur: "Refusé" }, 401);
-      const { data: l, error } = await db.rpc("notifs_a_envoyer");
+      // Deux listes séparées : si l'une échoue, l'autre part quand même.
+      const [a, b] = await Promise.all([db.rpc("notifs_a_envoyer"), db.rpc("notifs_mots")]), r = await pousser([...(a.data ?? []), ...(b.data ?? [])]), error = a.error ?? b.error;
       if (error) throw new Error(error.message);
-      const r = await pousser(l);
       return json({ envoyees: r.filter((s) => s >= 200 && s < 300).length, sur: r.length });
     }
     const { data: { user } } = await db.auth.getUser(req.headers.get("authorization")?.replace(/^Bearer /i, "") ?? "");
     if (!user) return json({ erreur: "Refusé" }, 401);
     const c = await req.json().catch(() => null);
+    // Un bravo ou un message vient d'être écrit : il part tout de suite. Sinon, le passage suivant s'en charge.
+    if (c?.action === "mots") {
+      const { data: l, error } = await db.rpc("notifs_mots", { p_auteur: user.id });
+      if (error) throw new Error(error.message);
+      await pousser(l);
+      return json({ ok: true });
+    }
     if (c?.action === "essai") {
       const { data: l, error } = await db.rpc("appareils_de", { p_user: user.id });
       if (error) throw new Error(error.message);

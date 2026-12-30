@@ -49,16 +49,19 @@ function pendant(){const d=el('details'),u=el('ul');d.append(el('summary','','Pe
 const lienSeance=p=>location.origin+location.pathname+'#seance='+p.id;
 function messageSeances(l){const un=l.length===1;return`Salut ${vu.prenom} ! ${un?'Ta séance':'Tes séances'} home trainer :\n\n`+l.map(p=>`${maj1(longue(p.d))} · ${p.titre} (${dur(prevSec(p))})\n${p.detail?p.detail+'\n':''}Le fichier est ici : ${lienSeance(p)}`).join('\n\n')+'\n\nOuvre le lien sur l\'ordinateur du home trainer, connecte-toi et touche « Télécharger la séance ».'}
 function boutonEnvoi(l){const t=l.length>1?'Envoyer les séances HT à ':'Envoyer la séance à ',b=bouton('alt',navigator.share?t+vu.prenom:'Copier le message pour '+vu.prenom,async()=>{const texte=messageSeances(l),s=b.lastChild;if(navigator.share)return navigator.share({text:texte}).catch(()=>{});try{await navigator.clipboard.writeText(texte);s.textContent='Message copié : colle-le où tu veux'}catch{s.textContent='Copie impossible sur ce navigateur'}},'partage');return b}
-// Un lien ou une notification ouvre l'appli au bon endroit : #seance=, #sortie=, #athlete=, #cal.
-let lienOuvert=null;const lireLien=h=>{const m=h.match(/^#(seance|sortie|athlete|cal)(?:=([0-9a-f-]{1,40}))?$/);if(m){lienOuvert={quoi:m[1],id:m[2]};if(location.hash)history.replaceState(null,'',location.pathname);if(!user)$('login-t').textContent='Connecte-toi pour ouvrir ta séance.'}return !!m};
+// Un lien ou une notification ouvre l'appli au bon endroit : #seance=, #sortie=, #athlete=, #mot=, #cal.
+let lienOuvert=null;const lireLien=h=>{const m=h.match(/^#(seance|sortie|athlete|mot|cal)(?:=([0-9a-f-]{1,40}))?$/);if(m){lienOuvert={quoi:m[1],id:m[2]};if(location.hash)history.replaceState(null,'',location.pathname);if(!user)$('login-t').textContent='Connecte-toi pour ouvrir ta séance.'}return !!m};
 // Appelé dès que les données sont là.
-function ouvrirLien(){const x=lienOuvert;if(!x)return;if(vu){if(x.quoi==='athlete'&&x.id===vu.id){lienOuvert=null;return}fermerAthlete();return}if(!D.fiche)return;lienOuvert=null;
+function ouvrirLien(){const x=lienOuvert;if(!x)return;if(x.quoi==='mot'){const m=D.mots.find(m=>m.id===+x.id);if(m||(vu&&x.essaye)){lienOuvert=null;if(m)ouvrirMot(m);return}}
+ if(vu){if(x.quoi==='athlete'&&x.id===vu.id){lienOuvert=null;return}fermerAthlete();return}if(!D.fiche)return;lienOuvert=null;
  if(x.quoi==='cal')return show(dernierCal='sem');
  if(x.quoi==='athlete'){sb.rpc('mes_athletes').then(({data})=>{const a=data?.find(a=>a.user_id===x.id);if(a)ouvrirAthlete(a)});return}
+ // Pour le coach, le message est sous la séance d'un athlète : ouvrir d'abord cet athlète.
+ if(x.quoi==='mot'){show(dernierCal='sem');if(D.fiche.est_coach)Promise.all([sb.rpc('mot_de_qui',{p_id:+x.id}),sb.rpc('mes_athletes')]).then(([q,l])=>{const a=l.data?.find(a=>a.user_id===q.data);if(a&&!vu){lienOuvert={...x,essaye:true};ouvrirAthlete(a)}});return}
  if(x.quoi==='sortie'){const r=D.sorties.find(r=>r.id===x.id);show(dernierCal='sem');if(r)ouvrir(r);return}
  const p=D.prevues.find(p=>p.id===+x.id);if(p)ouvrirPrevue(p);else{show(dernierCal='sem');$('sync-t').textContent=D.fiche.est_coach?'Ce lien est pour ton athlète : la séance est dans son calendrier.':'Cette séance n\'est plus dans ton calendrier.'}}
 lireLien(location.hash);addEventListener('hashchange',()=>{if(lireLien(location.hash)&&user)ouvrirLien()});
-navigator.serviceWorker?.addEventListener('message',e=>{if(typeof e.data?.lien==='string'&&lireLien(e.data.lien)&&user)refresh()});
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.neuf&&user&&!document.hidden)refresh();if(typeof e.data?.lien==='string'&&lireLien(e.data.lien)&&user)refresh()});
 
 const lienHT=p=>{const b=bouton('lienht','Fichier home trainer',async()=>{b.disabled=true;if(await donnerZwo(p))b.lastChild.textContent='Téléchargé ✓';b.disabled=false},'fichier');b.setAttribute('aria-label','Télécharger la séance '+p.titre);return b};
 
