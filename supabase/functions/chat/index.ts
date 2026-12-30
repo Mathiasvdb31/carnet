@@ -76,6 +76,14 @@ function pourLeCoach(t: string): { ressenti: string; d: string } | null {
   return { ressenti: x[1], d };
 }
 
+// « 8 heures », « 10 h par semaine » : le volume voulu, que l'IA oublie parfois. Une durée de séance ou une heure de la journée ne compte pas.
+function heuresDites(t: string): number | null {
+  const l = [...t.matchAll(/(\d+(?:[.,]\d)?)(?:\s*(?:-|à|ou)\s*(\d+(?:[.,]\d)?))?\s*(?:h|heures?)\b(?!\s*\d)/gi)].filter((m) => !/(à|vers|avant|après|de|max|maximum|séance|sortie|longue|marathon en|semi en)\s*$/i.test(t.slice(0, m.index)) || /^\s*(par|\/|cette|la|sur la) ?semaine/i.test(t.slice(m.index! + m[0].length)));
+  if (l.length !== 1) return null;
+  const n = (x: string) => Number(x.replace(",", ".")), h = l[0][2] ? (n(l[0][1]) + n(l[0][2])) / 2 : n(l[0][1]);
+  return h >= 3 && h <= 30 && !/^\s*(max|de (sommeil|route|vol))/i.test(t.slice(l[0].index! + l[0][0].length)) ? h : null;
+}
+
 // Le cadre donné par l'IA, remis dans des limites sensées.
 function cadre(x: Dit, dites: string) {
   const auj = aujourdhui(), tot = /aujourd|ce (soir|midi|matin)|tantôt|maintenant/i.test(dites) ? auj : plus(auj, 1);
@@ -85,7 +93,7 @@ function cadre(x: Dit, dites: string) {
   const lundi = plus(lundiDe(auj), 7), debut = suivante && x.debut < lundi ? lundi : x.debut < tot ? tot : x.debut, n = une ? 1 : Math.round(nombre(x.semaines, 1, 4) ?? 2), sports = liste(x.sports).filter((s) => ["Vélo", "Course", "Natation", "Musculation"].includes(s));
   return {
     debut, semaines: Math.min(5, n + ([5, 6, 0].includes(numJour(debut)) ? 1 : 0)), sports: [...new Set(sports)], accents: [...new Set(liste(x.travailler).filter((a) => ACCENTS.includes(a)))],
-    heures: nombre(x.heures, 1, 30), parSemaine: nombre(x.seances_par_semaine, 1, 14), doublettes: x.doublettes === true, ht: x.ht === true, maxHt: nombre(x.max_ht_min, 20, 300),
+    heures: heuresDites(dites) ?? nombre(x.heures, 1, 30), parSemaine: nombre(x.seances_par_semaine, 1, 14), doublettes: x.doublettes === true, ht: x.ht === true, maxHt: nombre(x.max_ht_min, 20, 300),
     repos: liste(x.jours_repos).map(jour).filter((j) => j >= 0), longue: jour(x.jour_longue) >= 0 ? jour(x.jour_longue) : null, sansFractionne: liste(x.sans_fractionne),
     remplacer: x.remplacer === true, ignorerDispos: x.depasser_dispos === true, sansTest: x.sans_test === true,
   };

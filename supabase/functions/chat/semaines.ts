@@ -136,7 +136,7 @@ export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: str
     if (!ouverts.length) continue;
     let cible_ = H * 60 * (apres ? [0.6, 0.6, 0.6, a.course!.cible === "marathon" && plus(a.course!.d, 7) > lundi ? 0.35 : 0.6] : c.heures ? [1, 1, 1, 0.65] : n === 1 ? [0.95, 1, 1.05, 1.1] : [0.95, 1, 1.06, 0.62])[apres ? 3 : w % 4] * jours.length / 7;
     if (affutage) { affute = true; cible_ *= s0 === 0 ? 0.5 : 0.7; }
-    if (w === 0 && fatigue && jours[0] < plus(frais, 3)) cible_ *= fatigue > 2 ? 0.7 : 0.85;
+    if (w === 0 && fatigue && jours[0] < plus(frais, 3)) cible_ *= c.heures ? fatigue > 2 ? 0.85 : 0.95 : fatigue > 2 ? 0.7 : 0.85;
     const max = ouverts.reduce((s, d) => s + place.get(d)!, 0);
     cible_ -= fixes.reduce((s, x) => s + total(x.blocs), 0);
     if (dites && max < cible_ * 0.95) { cible_ = max; capee = true; }
@@ -263,7 +263,7 @@ export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: str
     const s = avantCourse(lundiDe(c.debut))!;
     l.push(`- **${epreuve.nom}** ${epreuve.vague ? `vers le ${enClair(epreuve.d).replace(/^\S+ /, "")}` : `le ${enClair(epreuve.d)}`}, dans ${s < 1 ? "moins d'une semaine" : s === 1 ? "une semaine" : s + " semaines"} : phase ${[...phases].map((x) => x === "développement" ? "de développement" : x === "base" ? "de base" : "spécifique").join(", puis ")}.${affute ? " Le volume baisse avant la course, l'intensité reste : c'est ce qui rend frais sans perdre la forme." : ""}`);
   }
-  if (fatigue) l.push(`- **Beaucoup de fatigue** en ce moment (forme ${Math.round(a.forme!)}) : ${frais > c.debut ? `rien de dur avant ${jourLong(frais)}, et ` : ""}une première semaine plus légère.`);
+  if (fatigue) l.push(`- **Beaucoup de fatigue** en ce moment (forme ${Math.round(a.forme!)}) : ${frais > c.debut ? `rien de dur avant ${jourLong(frais)}, et ` : ""}une première semaine ${c.heures ? `un peu plus légère que les ${String(c.heures).replace(".", ",")} h demandées` : "plus légère"}.`);
   if (nouveau) l.push(`- **Débuter la course** : marche et course, trois fois par semaine au plus, jamais deux jours de suite${a.passe === "avant" || a.passe === "regulier" || a.passe === "competition" ? ". Avec son passé sportif, on démarre plus loin dans le programme, mais les tendons ont quand même besoin de temps" : ""}.`);
   if (presse && !nouveau && cles.length) l.push("- **Peu de temps** : chaque séance compte, donc moins de facile et un peu plus de rythme.");
   if (!sports.includes("Musculation") && n > 1 && !affute) l.push("- **Renforcement** : une ou deux fois 35 min par semaine aident vraiment, à vélo comme à pied. Demande-le-moi et je l'ajoute.");
