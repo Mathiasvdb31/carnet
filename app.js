@@ -172,43 +172,11 @@ function ouvrirPrevue(p){const z=$('det'),s=prevSec(p);z.replaceChildren(...ente
  $('analyser').onclick=()=>{chatVide();show('chat');$('ch-t').value=`À propos de la séance « ${p.titre} » du ${longue(p.d)} : `;$('ch-t').focus()};$('analyser').lastChild.textContent='En parler';show('det')}
 
 // ---- Détail d'une sortie ----
-async function ouvrir(r){const z=$('det'),velo=r.sport==='Vélo';z.replaceChildren(...entete(ICONES[r.sport]||'autre',r.nom||r.sport,r.sport+({garmin:' · via Garmin',fichier:' · fichier importé'}[r.source]||' · ajoutée à la main'),longue(r.d)+(r.debut?' à '+r.debut.slice(11,16):'')));
- $('analyser').onclick=()=>analyserSortie(r);$('analyser').lastChild.textContent='Analyser';show('det');
- const suite=el('div');z.append(suite);suite.append(el('p','mut','Chargement…'));
- let a=null,err=null;if(r.detail_etat==='ok'){const x=await lire('sorties','detail').eq('id',r.id).maybeSingle();a=x.data?.detail;err=x.error}
- if(a?.puissance&&r.w_moy)a.moy=r.w_moy; // la moyenne officielle du compteur
- suite.replaceChildren();const w=a?.puissance,F=a?.ftp,mots=a?.if?(a.if<=.55?'Récupération':a.if<=.75?'Endurance':a.if<=.87?'Tempo':a.if<=.95?'Soutenu':a.if<=1.05?'Seuil':'Très intense'):null;
- const c=el('div','card grosbarres');if(a?.blocs)c.append(barres(blocsFaits(a.blocs,velo?F:null),340,150,'Déroulé de la sortie'));
- c.append(chiffres([['Durée',dur(r.duree_s)],['Distance',r.km>0&&kms(r.km)],[velo||!r.km?'Puissance':'Allure',velo?(w?a.moy:r.w_moy)&&(w?a.moy:r.w_moy)+' W':r.km>0&&allure(r.duree_s,r.km)],['Charge',a?.tss],['Type',mots]]));suite.append(c,...carteMots(lien.get(r.id),r));
- const ser=regl('intervalles')!=='tours'&&seriesSures(a?.series,velo?F||ftp():null).length?seriesSures(a.series,velo?F||ftp():null):null;
- if(w)suite.append(el('h2','',`${dur(r.duree_s)} @ ${a.moy} W`));
- if(a&&r.sport!=='Natation'){const z=el('div'),met=co=>{const c=carteBref(r,a,ser,velo?F||ftp():null,co);z.replaceChildren(...(c?[c]:[]))};suite.append(z);if(r.deplus>=20&&a.v>=3)avecCotes().then(()=>met(cotes.l.filter(c=>c.sortie_id===r.id))).catch(()=>met([]));else met([])}
- if(r.deplus>=20&&a?.v>=3){const z=el('div');suite.append(z);carteCotes(r,a).then(x=>z.replaceChildren(x)).catch(()=>{})}
- const p=lien.get(r.id),n=score(r);
- if(p){const c=el('div','card');c.append(el('h2','','Séance prévue'),cartePrevue(p,()=>ouvrirPrevue(p)));if(n){const x=el('div','anneau'),t=el('div');t.append(el('b','','Score de séance'),el('div','mut',n.t));x.append(anneau(n.n),t);c.append(x)}suite.append(c)}
- if(!vu)suite.append(carteNote(r));else if(r.note){const c=el('div','card');c.append(el('h2','','Sa note'),el('div','texte',r.note));suite.append(c)}
- if(err)suite.append(el('p','mut','Analyse indisponible hors ligne.'));
- if(ser)suite.append(carteSeries(ser,r,velo?F||ftp():null,p));
- const bloc=(t,...x)=>{const c=el('div','card');c.append(el('h2','',t),...x);suite.append(c)};
- bloc('Stats',chiffres([['Durée',dur(r.duree_s)],['Distance',r.km>0&&kms(r.km)],['Dénivelé',r.deplus&&enM(r.deplus)+UM()],['Charge',a?.tss],['Intensité',a?.if&&Math.round(a.if*100)+' % FTP'],['Travail',a?.kj&&a.kj+' kJ']]));
- if(w)bloc('Puissance',courbe(a,'w',{unite:'W',moy:a.moy,relief:true,titre:`Puissance : moyenne ${a.moy} W, maximum ${a.max} W`}),chiffres([['Moyenne',a.moy+' W'],['Maximum',a.max+' W'],['Normalisée',a.np&&a.np+' W'],['Variabilité',a.vi&&dec(a.vi,2)]]));
- if(a?.zones){const tot=a.zones.reduce((s,x)=>s+x,0)||1,mx=Math.max(...a.zones),l=a.zones.map((s,i)=>{const d=el('div','zone'),q=el('div'),b=el('div','r'),pc=s/tot*100,f=el('div','fin');b.style.width=s/mx*100+'%';b.style.background=`var(--z${i+1})`;q.append(b,el('small','',NOMS_Z[i]+' · '+(i===6?'plus de '+Math.round(BORNES[5]*F):(i?Math.round(BORNES[i-1]*F):0)+' à '+Math.round(BORNES[i]*F))+' W'));f.append(el('b','',pc>0&&pc<1?'<1 %':Math.round(pc)+' %'),el('small','',chrono(s)));d.append(el('b','','Z'+(i+1)),q,f);return d});bloc('Temps dans les zones',...l)}
- if(w&&Object.keys(a.best).length>1)bloc('Courbe de puissance',courbePuissance(a.best,F),chiffres([5,60,300,600,1200].map(s=>[DT(s),a.best[s]&&a.best[s]+' W'])));
- if(velo&&w&&a.pentes)suite.append(tablePentes(a.pentes,'Selon la pente'));if(velo&&w){const x=carteFatigue(a);if(x)suite.append(x)}
- if(a?.courbe?.cad)bloc('Cadence',(()=>{if(r.sport!=='Course')return courbe(a,'cad',{unite:'tr/min',titre:'Cadence'});return courbe({...a,courbe:{...a.courbe,cad:a.courbe.cad.map(x=>x*2)}},'cad',{unite:'pas/min',titre:'Cadence'})})(),chiffres([['Moyenne',a.cad&&(r.sport==='Course'?a.cad*2+' pas/min':a.cad+' tr/min')]]));
- if(a?.courbe?.v)bloc('Vitesse',courbe(a,'v',{unite:UK().trim()+'/h',relief:!w,titre:'Vitesse'}),chiffres([['Moyenne',r.km>0&&dec(enKm(r.km)/r.duree_s*3600)+UK()+'/h'],['Maximum',a.vmax&&dec(enKm(a.vmax))+UK()+'/h']]));
- const ef=w&&F&&!ser&&regl('intervalles')!=='tours'?efforts(a.blocs,F):[];if(ser);else if(ef.length)suite.append(carteEfforts(ef,F));else if(a?.tours?.length>1){const W=a.tours.some(x=>x.w),course=r.sport==='Course',t=table(['Tour','Durée',UK().trim(),...(course?['Allure']:[]),...(W?['Watts']:[]),...(W&&!course?['Norm.']:[])],a.tours.map((x,i)=>[i+1,chrono(x.s),dec(enKm(x.km),2),...(course?[x.km>.02?allure(x.s,x.km).split(' ')[0]:'–']:[]),...(W?[x.w??'–']:[]),...(W&&!course?[x.np??'–']:[])]));t.prepend(el('h2','','Tours'));suite.append(t)}
- if(!a&&!err&&r.source==='garmin')suite.append(el('p','mut',r.detail_etat==='attente'?"L'analyse détaillée arrive à une prochaine actualisation.":'Pas de fichier détaillé pour cette sortie.'));
- if(r.source!=='garmin'&&!vu){const b=el('button','alt','Supprimer cette sortie');b.type='button';confirmer(b,'Confirmer la suppression',async()=>{const{error}=await sb.from('sorties').delete().eq('id',r.id);if(error){b.textContent='Échec, réessaie';return}show(avant);refresh()});suite.append(b)}}
-
-function carteNote(r){const c=el('div','card'),t=el('textarea'),m=el('div','mut');c.append(el('h2','','Ma note'));t.rows=3;t.maxLength=2000;t.placeholder='Comment c\'était ? Ressenti, jambes, ravitaillement…';t.value=r.note||'';t.setAttribute('aria-label','Ma note sur cette sortie');m.setAttribute('role','status');
- let der=r.note||'';t.onchange=async()=>{const v=t.value.trim();if(v===der)return;m.textContent='Enregistrement…';const{error}=await sb.from('sorties').update({note:v||null}).eq('id',r.id);if(error){m.textContent='Note non enregistrée. Vérifie ta connexion et réessaie.';return}der=v;const x=D.sorties.find(x=>x.id===r.id);if(x)x.note=v||null;r.note=v||null;garder();m.textContent='Note enregistrée.'};c.append(t,m);return c}
-
 
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v26';let saisie=0,neuve=false;
+const VERSION='carnet-v27';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&!dictee&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;

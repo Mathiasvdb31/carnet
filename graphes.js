@@ -31,17 +31,6 @@ function bulle(d,s,g,L,cible){const trait=S('line',{y1:6,y2:s.viewBox.baseVal.he
  d.onpointerleave=()=>{tip.hidden=true;trait.setAttribute('visibility','hidden')};return d}
 const paliers=(mn,mx)=>{const e=mx-mn,p=[1,2,5,10,20,25,50,100,200,250,500,1000].find(p=>e/p<=4)||2000;const lo=Math.floor(mn/p)*p,hi=Math.ceil(mx/p)*p,l=[];for(let v=lo;v<=hi;v+=p)l.push(v);return l};
 
-// Courbe le long de la sortie (en km si connus, sinon en temps), avec le relief en fond.
-function courbe(a,cle,o){const L=340,H=170,g=34,bas=18,c=a.courbe,v=cle==='v'?c.v.map(x=>+enKm(x).toFixed(1)):c[cle],n=v.length,parKm=c.km&&c.km[n-1]>0,xs=parKm?c.km:v.map((_,i)=>i*a.pas),x0=xs[0],x1=xs[n-1]||1;
- const X=i=>g+(xs[i]-x0)/((x1-x0)||1)*(L-g-4),ech=paliers(o.zero===false?Math.min(...v):0,Math.max(...v,o.min||0)),lo=ech[0],hi=ech[ech.length-1],Y=w=>8+(1-(w-lo)/((hi-lo)||1))*(H-bas-8);
- const d=el('div','plot'),s=S('svg',{viewBox:`0 0 ${L} ${H}`,role:'img','aria-label':o.titre});
- ech.forEach(w=>s.append(S('line',{x1:g,x2:L-4,y1:Y(w),y2:Y(w),stroke:'var(--line)','stroke-width':1}),S('text',{x:g-6,y:Y(w)+3.5,'text-anchor':'end','font-size':10.5,fill:'var(--mut)'},w)));
- if(c.alt&&o.relief){const mn=Math.min(...c.alt),e=Math.max(50,Math.max(...c.alt)-mn);s.append(S('polygon',{points:`${X(0)},${H-bas} ${c.alt.map((h,i)=>X(i).toFixed(1)+','+(H-bas-4-(h-mn)/e*(H-bas)*.45).toFixed(1)).join(' ')} ${X(n-1)},${H-bas}`,fill:'var(--mut)','fill-opacity':.2}))}
- s.append(S('polyline',{points:v.map((w,i)=>X(i).toFixed(1)+','+Y(w).toFixed(1)).join(' '),fill:'none',stroke:'var(--vio)','stroke-width':1.8,'stroke-linejoin':'round'}));
- if(o.moy)s.append(S('line',{x1:g,x2:L-4,y1:Y(o.moy),y2:Y(o.moy),stroke:'var(--ink)','stroke-width':1,'stroke-dasharray':'4 3'}),S('text',{x:L-5,y:Y(o.moy)-4,'text-anchor':'end','font-size':10.5,fill:'var(--ink)',stroke:'var(--card)','stroke-width':3,'paint-order':'stroke'},'moy. '+o.moy));
- [0,.5,1].forEach((p,i)=>s.append(S('text',{x:g+p*(L-g-4),y:H-4,'text-anchor':['start','middle','end'][i],'font-size':10.5,fill:'var(--mut)'},parKm?dec(enKm(x0*(1-p)+x1*p),0)+UK():dur(x1*p))));
- return bulle(d,s,g,L,x=>{let i=0,m=Infinity;for(let k=0;k<n;k++){const e=Math.abs(X(k)-x);if(e<m){m=e;i=k}}return[X(i),`${v[i].toLocaleString('fr-BE')} ${o.unite} · ${parKm?dec(enKm(xs[i]))+UK():chrono(xs[i])}${c.alt&&o.relief?' · '+enM(c.alt[i])+UM():''}`]})}
-
 const DT=s=>s<60?s+' s':s<3600?s/60+' min':s/3600+' h';
 function courbePuissance(best,ftp){const L=340,H=170,g=34,bas=18,p=Object.entries(best).map(([s,w])=>[+s,w]),l0=Math.log(p[0][0]),l1=Math.log(p[p.length-1][0]),X=s=>g+4+(Math.log(s)-l0)/((l1-l0)||1)*(L-g-14),ech=paliers(0,Math.max(...p.map(x=>x[1]))),hi=ech[ech.length-1],Y=w=>8+(1-w/hi)*(H-bas-8);
  const d=el('div','plot'),s=S('svg',{viewBox:`0 0 ${L} ${H}`,role:'img','aria-label':'Meilleure puissance tenue selon la durée'});

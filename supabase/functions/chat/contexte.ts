@@ -79,7 +79,7 @@ function sortieLigne(r: any) {
   return x.join(", ");
 }
 
-const virgule = (n: number, k = 1) => (+n).toFixed(k).replace(/\.?0+$/, "").replace(".", ",");
+const virgule = (n: number, k = 1) => { const t = (+n).toFixed(k); return (k ? t.replace(/\.?0+$/, "") : t).replace(".", ","); };
 const ecart = (a: number, b: number) => { const p = Math.round((a / b - 1) * 100); return `${p > 0 ? "+" : ""}${p} %`; };
 // Trois relances ne font pas une série : même tri que dans l'appli.
 // deno-lint-ignore no-explicit-any
@@ -144,6 +144,21 @@ export async function sortieDetail(sb: SupabaseClient, id: string, athlete: stri
     l.push("Meilleurs efforts : " + Object.entries(a.best).map(([s, w]) => `${court(+s)} ${w} W`).join(", "));
     const kj = Object.keys(a.apres ?? {}).map(Number).sort((x, y) => y - x).find((k) => a.apres[k][300]);
     if (kj && a.best?.[300] && a.apres[kj][300] >= a.best[300] * 0.85) l.push(`Tenue dans la durée : meilleur 5 min après ${kj} kJ de travail ${a.apres[kj][300]} W, contre ${a.best[300]} W au mieux (${ecart(a.apres[kj][300], a.best[300])})`);
+  }
+  // Course : kilomètre par kilomètre. Natation : les séries. Le cœur est dans une autre colonne, jamais lue ici.
+  const k: number[] = a?.course?.kms ?? [];
+  if (k.length >= 10) {
+    const p: string[] = [];
+    for (let i = 0; i < k.length && p.length < 30; i += 5) if (k[i] > 900) p.push(`${allure(Math.round(k[i + 1] / k[i] * 1000))}${k[i + 2] >= 5 || k[i + 3] >= 5 ? ` (${k[i + 2] >= k[i + 3] ? "+" + k[i + 2] : "-" + k[i + 3]} m)` : ""}`);
+    if (p.length > 1) l.push(`Kilomètre par kilomètre, en min/km : ${p.join(", ")}`);
+    if (r.deplus >= 20 && a.course.plat >= 1.01 && r.km > 0) l.push(`Allure ramenée à plat, estimée : ${allure(Math.round(r.duree_s / r.km / a.course.plat))}/km`);
+  }
+  if (a?.nage) {
+    const n = a.nage, noms = ["crawl", "dos", "brasse", "papillon", "éducatifs", "nages mélangées", "4 nages"], g: { m: number; n: number; s: number[]; r: number[] }[] = [];
+    for (let i = 0; i < n.series.length; i += 5) { const d = g.at(-1), [m, s, rep, , q] = n.series.slice(i, i + 5); if (d && d.m === m && d.n === q) { d.s.push(s); d.r.push(rep); } else g.push({ m, n: q, s: [s], r: [rep] }); }
+    const mo = (x: number[]) => x.reduce((q, y) => q + y, 0) / x.length;
+    l.push(`Bassin de ${virgule(n.bassin, 0)} m, ${n.n} longueurs, ${allure(Math.round(n.nage / (n.n * n.bassin) * 100))}/100 m en nageant, ${court(n.repos)} de repos${n.coups ? `, ${virgule(n.coups)} coups de bras par longueur, SWOLF ${n.swolf}` : ""}`);
+    l.push("Séries nagées : " + g.slice(0, 20).map((x) => `${x.s.length > 1 ? x.s.length + " × " : ""}${x.m} m ${noms[x.n] ?? ""} en ${allure(Math.round(mo(x.s) / x.m * 100))}/100 m${mo(x.r) >= 1 ? `, repos ${Math.round(mo(x.r))} s` : ""}`).join(" ; "));
   }
   const series = vraiesSeries(a?.series, ftp);
   for (const s of series) {

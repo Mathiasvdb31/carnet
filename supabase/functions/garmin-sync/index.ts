@@ -104,12 +104,13 @@ async function synchroniser(user_id: string, ftp: number | null, etat: { decalag
   // D'abord les sorties récentes, puis celles analysées avant l'arrivée des côtes et des séries, puis l'historique.
   const champs = "id,garmin_id,essais,sport,d,detail_etat", mois = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
   const attente = ok(await db.from("sorties").select(champs).eq("user_id", user_id).eq("detail_etat", "attente").gte("d", mois).order("d", { ascending: false }).limit(DETAILS))!;
+  // Quelques anciennes jamais analysées à chaque passage, pour qu'elles n'attendent pas la fin des relectures.
+  if (attente.length < DETAILS) {
+    attente.push(...ok(await db.from("sorties").select(champs).eq("user_id", user_id).eq("detail_etat", "attente").lt("d", mois).order("d", { ascending: false }).limit(Math.min(4, DETAILS - attente.length)))!);
+  }
   if (attente.length < DETAILS) {
     attente.push(...ok(await db.from("sorties").select(champs).eq("user_id", user_id).eq("source", "garmin").eq("detail_etat", "ok").lt("essais", 5)
       .neq("detail->>v", String(VERSION)).order("d", { ascending: false }).limit(DETAILS - attente.length))!);
-  }
-  if (attente.length < DETAILS) {
-    attente.push(...ok(await db.from("sorties").select(champs).eq("user_id", user_id).eq("detail_etat", "attente").lt("d", mois).order("d", { ascending: false }).limit(DETAILS - attente.length))!);
   }
   const connues = attente.length ? await monteesDe(db, user_id) : [];
   let analysees = 0;
