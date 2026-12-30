@@ -295,7 +295,7 @@ Deno.serve(async (req) => {
             const x = JSON.parse(memo.arguments);
             await retenir(x.faits);
             if (a === memo) {
-              allures += await noter(x);
+              if (role !== "suivi") allures += await noter(x);
               if (athlete && ecritUnPlan(texte, String(x.reponse))) throw new Error("les séances doivent être proposées avec preparer_semaines ou proposer_plan, pas écrites dans la réponse");
               if (!reponse.trim() && typeof x.reponse === "string") ajouter(x.reponse.slice(0, 6000));
               if (reponse.trim()) { if (allures) ajouter(allures); break; }

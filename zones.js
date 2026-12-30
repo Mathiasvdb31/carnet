@@ -15,7 +15,7 @@ function zonesAllure(T){const u=el('div','zw zc');NOMS_C.forEach((n,i)=>{const d
 const nomZone=(z,sport)=>sport==='Course'?z>5?'Z5 · Vitesse':`Z${z} · ${NOMS_C[z-1]}`:`Z${z} · ${NOMS_Z[z-1]}`;
 
 function carteAllures(){const i=D.fiche.infos||{},T=i.seuil_course,qui=vu?.id||user.id,c=el('form','card allures'),m=el('div','mut'),z=el('div'),champ=(t,v,ex)=>{const l=el('label','',t),x=el('input');x.value=v?mmss(v):'';x.placeholder=ex;x.maxLength=12;x.inputMode='text';x.autocomplete='off';l.append(x);return x},A=champ('Temps sur 5 km',i.temps_5,'22:30'),B=champ('Temps sur 10 km',i.temps_10,'47:00'),C=champ('Ou directement l\'allure au seuil (min/km)',null,T?mmss(T):'4:45'),d=el('div','grid'),b=el('button','go','Enregistrer');m.setAttribute('role','status');d.append(A.parentNode,B.parentNode);
- c.append(el('h2','',vu?'Ses allures de course':'Mes allures de course'),el('p','mut','Un temps récent, ou celui qui est possible aujourd\'hui, sur 5 km, 10 km ou les deux. Carnet calcule l\'allure au seuil et les 5 zones.'),d,C.parentNode,z,m,b);
+ c.append(el('h2','',vu?'Ses allures de course':'Mes allures de course'),el('p','mut',''+(vu?`Demande à ${vu.prenom} son`:'Un')+' temps récent, ou celui qui est possible aujourd\'hui, sur 5 km, 10 km ou les deux. Carnet calcule l\'allure au seuil et les 5 zones.'),d,C.parentNode,z,m,b);
  const lu=()=>{const q=C.value.trim();if(q){const s=lireTemps(q);return s>=150&&s<=540?{s,main:true}:{e:'Écris l\'allure comme 4:15, entre 2:30 et 9:00 par km.'}}
   const t5=A.value.trim()?lireTemps(A.value):null,t10=B.value.trim()?lireTemps(B.value):null;
   if(A.value.trim()&&!(t5>=720&&t5<=3000))return{e:'Écris le temps sur 5 km comme 22:30.'};if(B.value.trim()&&!(t10>=1560&&t10<=6000))return{e:'Écris le temps sur 10 km comme 47:00 ou 1:02:00.'};
@@ -28,7 +28,8 @@ function carteAllures(){const i=D.fiche.infos||{},T=i.seuil_course,qui=vu?.id||u
  c.onsubmit=async e=>{e.preventDefault();const r=lu();if(!r.s){m.textContent=r.e||'Écris au moins un temps.';return}b.disabled=true;const{error}=await sb.rpc('noter_allure',{p_user:qui,p_seuil:r.s,...(!r.main&&{p_temps:true,p_t5:r.t5,p_t10:r.t10})});b.disabled=false;if(error){m.textContent='Pas enregistré. Réessaie.';return}pousserMontre();await refresh()};
  return c}
 // Refaite seulement si les allures ont changé : ce qui est en train d'être écrit reste.
-function allures(z){const i=D.fiche?.infos||{};if(D.fiche&&change(z,vu?.id,i.seuil_course,i.temps_5,i.temps_10,vu?.prenom))z.append(carteAllures())}
+// Une personne suivie n'a pas ce calculateur : elle donne ses temps à son coach, qui règle ses allures.
+function allures(z){const i=D.fiche?.infos||{};if(suivi()){z.replaceChildren();z.cle=null;return}if(D.fiche&&change(z,vu?.id,i.seuil_course,i.temps_5,i.temps_10,vu?.prenom))z.append(carteAllures())}
 async function garderAllure(s){const{error}=await sb.rpc('noter_allure',{p_user:vu?.id||user.id,p_seuil:s});if(error)return false;pousserMontre();await refresh();return true}
 
 // ---- L'avis après une séance, d'une touche ----

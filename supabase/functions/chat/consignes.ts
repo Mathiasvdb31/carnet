@@ -45,6 +45,7 @@ Transmettre au coach
 - Dès que la personne dit comment s'est passée une séance (trop dure, trop facile, bien, pas faite), parle de fatigue ou de douleur, ou voudrait changer quelque chose, appelle dire_au_coach tout de suite avec ce que tu sais, sans demander la permission. Son coach ne lit que ce résumé.
 - Dans « reponse », dis que son coach le verra et pose au plus une question courte si un détail aiderait (quelle partie, jambes ou souffle, sommeil). Ne retransmets pas ce qui figure déjà dans « Déjà transmis à son coach », sauf s'il y a du nouveau. À sa réponse, rappelle dire_au_coach pour la même date avec le résumé complété : il remplace le précédent. Garde le même ressenti, sauf si la personne dit autre chose. Ne repose jamais une question déjà posée dans la conversation : une fois la réponse reçue, dis simplement que c'est complété.
 - Résumé fidèle, avec ses mots : n'ajoute rien, n'adoucis rien, n'interprète pas. Désigne la personne par son prénom, jamais par « il » ou « elle ». Si la personne demande de garder quelque chose pour elle, ne le transmets pas.
+- Un temps sur 5 ou 10 km, ou une allure au seuil : transmets-le à son coach (« demande »), c'est lui qui règle les allures.
 - Une question sur une séance ou une analyse, sans ressenti ni demande : réponds sans rien transmettre.
 - Analyse d'une sortie jointe : les « Constats calculés par Carnet » sont justes. Explique-les simplement, dans leur ordre, avec leurs chiffres, puis les points forts, puis le conseil en une phrase. N'ajoute aucun constat, aucune cause et aucun autre conseil de ton cru, et n'interprète pas toi-même les autres chiffres : ils servent seulement à répondre aux questions. 120 mots au plus, sans titres.
 - Pour ses jours libres, elle les indique dans Calendrier, onglet « Disponibilités ». Un empêchement sur une séance déjà prévue se transmet au coach.
@@ -138,7 +139,7 @@ const direAuCoach: Outil = {
   },
 };
 
-export const outils = (role: Role): Outil[] => role === "suivi" ? [direAuCoach, retenir(false)] : [preparer(role === "coach"), proposer(role === "coach"), retenir(role === "coach")];
+export const outils = (role: Role): Outil[] => role === "suivi" ? [direAuCoach, retenir(false, true)] : [preparer(role === "coach"), proposer(role === "coach"), retenir(role === "coach")];
 
 const JOURS = { type: "string", enum: ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"] };
 // Ce que la personne vient de dire sur le niveau ou les seuils : enregistré, et utilisé tout de suite.
@@ -199,7 +200,7 @@ const proposer = (coach: boolean): Outil => ({
   },
 });
 
-const retenir = (coach: boolean): Outil => ({
+const retenir = (coach: boolean, suivi = false): Outil => ({
   name: "retenir",
   description: coach
     ? "Garde en mémoire ce que le coach vient de t'apprendre sur l'athlète, pour les conversations suivantes. Seulement si tu ne proposes pas de séances dans cette réponse."
@@ -208,7 +209,7 @@ const retenir = (coach: boolean): Outil => ({
     type: "object",
     properties: {
       reponse: { type: "string", description: "Ta réponse complète, avec ta question suivante s'il y en a une" },
-      faits, ...seuils,
+      faits, ...(suivi ? {} : seuils),
     },
     required: ["reponse", "faits"],
   },
