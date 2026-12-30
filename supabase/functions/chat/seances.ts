@@ -256,3 +256,13 @@ export function tempsDit(t: unknown, km: 5 | 10, dites: string): number | null {
   const l = dites.match(/\d+\s*:\s*\d+\s*:\s*\d+|\d+\s*h(?:eures?)?\s*\d*|\d+\s*(?::|['’′]|min(?:utes?)?|mn)\s*(?:et\s*)?\d*|\d+/gi) ?? [];
   return l.some((x) => lireTemps(x) === s) ? s : null;
 }
+// L'IA range parfois le temps dans ce qu'elle retient (« 5 km en 22 min 30 ») sans remplir la case prévue : on le reprend là. Un objectif n'est pas un temps.
+const HEURE = String.raw`\d+\s*:\s*\d+(?:\s*:\s*\d+)?|\d+\s*h(?:eures?)?\s*\d*|\d+\s*(?:['’′]|min(?:utes?)?|mn)\s*(?:et\s*)?\d*`;
+export function tempsRetenu(faits: unknown, km: 5 | 10): string | null {
+  for (const f of (Array.isArray(faits) ? faits : []).flatMap((x) => String(x).split(/;|\bet\b(?=\s*(?:le\s*)?\d+\s*km)/i))) {
+    if (/objectif|vis(e|er|ait)\b|veut|voudrait|aimerait|r[êe]ve|\bbut\b|pr[ée]par/i.test(f)) continue;
+    const m = new RegExp(`(?:^|\\D)${km} ?km\\b[^\\d]{0,24}(${HEURE})`, "i").exec(f) ?? new RegExp(`(${HEURE})[^\\d]{0,12}(?:sur|au|pour|du)(?: le| un)? ?${km} ?km\\b`, "i").exec(f);
+    if (m) return m[1];
+  }
+  return null;
+}

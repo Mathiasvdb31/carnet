@@ -7,7 +7,7 @@ import { demander, IaErreur, type Message } from "./ia.ts";
 import { aRevoir, donnees, estTest, lireAllure, LONGUE, type Lu, niveauDe, sansFractionne, type Seance, sortieDetail, verifierSeances } from "./contexte.ts";
 import { ACCENTS, planifier } from "./semaines.ts";
 import { aujourdhui, JOURS, lundiDe, numJour, plus } from "./dates.ts";
-import { allure, catalogue, NIVEAUX, type Niveau, seuilDe, tempsDit } from "./seances.ts";
+import { allure, catalogue, NIVEAUX, type Niveau, seuilDe, tempsDit, tempsRetenu } from "./seances.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -230,7 +230,7 @@ Deno.serve(async (req) => {
       const noter = async (x: Dit): Promise<string> => {
         const ftp = nombre(x.ftp, 50, 700), w = ftp && new RegExp(`(^|\\D)${Math.round(ftp)}(\\D|$)`).test(dites) ? Math.round(ftp) : null;
         const al = lireAllure(x.seuil_course), s = al && new RegExp(`(^|\\D)${Math.floor(al / 60)}\\D{1,3}${String(al % 60).padStart(2, "0")}(\\D|$)`).test(dites) ? al : null, niv = nombre(x.niveau, 1, 4);
-        const t5 = tempsDit(x.temps_5km, 5, texte), t10 = tempsDit(x.temps_10km, 10, texte), calc = s ? null : seuilDe(t5, t10);
+        const t5 = tempsDit(x.temps_5km, 5, texte) ?? tempsDit(tempsRetenu(x.faits, 5), 5, texte), t10 = tempsDit(x.temps_10km, 10, texte) ?? tempsDit(tempsRetenu(x.faits, 10), 10, texte), calc = s ? null : seuilDe(t5, t10);
         let dit = "";
         // Un temps sur 5 ou 10 km donne l'allure au seuil, donc les 5 zones. Seulement s'il vient d'être dit : un ajustement fait depuis ne doit pas être effacé.
         if (calc && calc >= 150 && calc <= 540 && calc !== lu!.seuil && !note) {

@@ -147,7 +147,7 @@ const reperes = {
   niveau: { type: "integer", enum: [1, 2, 3, 4], description: "Seulement si c'est dit : 1 débutant, 2 régulier, 3 entraîné, fort, 4 haut niveau, très fort" },
   ftp: { type: "number", description: "FTP en watts, seulement si elle vient d'être donnée" },
   seuil_course: { type: "string", description: "Allure au seuil par km, seulement si elle vient d'être donnée, par exemple « 3:45 »" },
-  temps_5km: { type: "string", description: "Temps sur 5 km, s'il vient d'être donné : « 22:30 »" },
+  temps_5km: { type: "string", description: "Temps sur 5 km, s'il vient d'être donné (pas un objectif) : « 22:30 »" },
   temps_10km: { type: "string", description: "Temps sur 10 km, pareil" },
 };
 
