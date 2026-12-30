@@ -121,7 +121,7 @@ function dessinerDispos(){const z=$('s-dispo'),f=D.fiche,l0=lundi(auj()),jours=A
 
 // ---- Retours résumés par l'IA ----
 const neufs=new Set(),maj1=t=>t[0].toUpperCase()+t.slice(1);
-function ligneRetour(r){const d=el('span','retour'),t=el('div','l1');t.append(el('b','',midi(r.d).toLocaleDateString('fr-BE',{weekday:'short',day:'numeric',month:'short'})),el('i',['trop dur','douleur','pas faite'].includes(r.ressenti)?'fort':'',maj1(r.ressenti)));d.append(t,el('div','',r.texte));return d}
+function ligneRetour(r){const d=el('span','retour'),t=el('div','l1');t.append(el('b','',midi(r.d).toLocaleDateString('fr-BE',{weekday:'short',day:'numeric',month:'short'})),el('i',['trop dur','douleur','pas faite'].includes(r.ressenti)?'fort':'',r.ressenti==='autre'?'À savoir':maj1(r.ressenti)));d.append(t,el('div','',r.texte));return d}
 function dessinerRetours(){const z=$('retours');if(!vu){z.replaceChildren();z.cle=null;return}D.retours.forEach(r=>r.lu_le||neufs.add(r.id));if(D.retours.some(r=>!r.lu_le)){D.retours.forEach(r=>r.lu_le??=new Date().toISOString());sb.rpc('retours_lus',{p:vu.id}).then(()=>{})}
  const recents=D.retours.filter(r=>neufs.has(r.id)||r.d>=plusJ(auj(),-14)),tout_=dessinerRetours.tout===vu.id,l=tout_?recents:recents.filter((r,i)=>neufs.has(r.id)||i<3);z.replaceChildren();const ca=conseilAllure();if(ca)z.append(ca);if(!l.length)return;
  const c=carte('Ses retours',...l.map(r=>{const x=ligneRetour(r);if(neufs.has(r.id))x.querySelector('.l1').append(el('i','neuf','Nouveau'));return x}));if(l.length<recents.length)c.append(bouton('alt',`Voir les ${recents.length} retours`,()=>{dessinerRetours.tout=vu.id;dessinerRetours()}));z.append(c)}

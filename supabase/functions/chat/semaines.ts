@@ -267,7 +267,7 @@ export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: str
   if (fatigue) l.push(`- **Beaucoup de fatigue** en ce moment (forme ${Math.round(a.forme!)}) : ${frais > c.debut ? `rien de dur avant ${jourLong(frais)}, et ` : ""}une première semaine ${c.heures ? `un peu plus légère que les ${String(c.heures).replace(".", ",")} h demandées` : "plus légère"}.`);
   if (nouveau) l.push(`- **Débuter la course** : marche et course, trois fois par semaine au plus, jamais deux jours de suite${a.passe === "avant" || a.passe === "regulier" || a.passe === "competition" ? ". Avec son passé sportif, on démarre plus loin dans le programme, mais les tendons ont quand même besoin de temps" : ""}.`);
   if (presse && !nouveau && cles.length) l.push("- **Peu de temps** : chaque séance compte, donc moins de facile et un peu plus de rythme.");
-  if (!sports.includes("Musculation") && n > 1 && !affute) l.push("- **Renforcement** : une ou deux fois 35 min par semaine aident vraiment, à vélo comme à pied. Demande-le-moi et je l'ajoute.");
+  if (!sports.includes("Musculation") && n > 1 && !affute) l.push(`- **Renforcement** : une ou deux fois 35 min par semaine aident vraiment${sports.includes("Vélo") && sports.includes("Course") ? ", à vélo comme à pied" : ""}. Demande-le-moi et je l'ajoute.`);
   if (capee) l.push("- Je suis resté dans les **disponibilités** indiquées par l'athlète. Elles limitent le volume : dis-moi si on peut les dépasser.");
   if (garde.length) l.push(`- J'ai gardé ${garde.length === 1 ? "la séance déjà prévue" : `les ${garde.length} séances déjà prévues`} et construit autour.`);
   if (a.douleur) l.push("- Une **douleur** est notée récemment : pas d'intensité en course, à toi de voir s'il faut alléger encore.");

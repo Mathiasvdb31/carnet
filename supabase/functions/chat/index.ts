@@ -66,7 +66,9 @@ function pourLeCoach(t: string): { ressenti: string; d: string } | null {
     [/(changer|déplacer|décaler|remplacer|alléger|annuler|enlever|bouger|reporter|raccourcir|adapter)|pas (là|dispo|disponible|libre|le temps)|je (ne )?(peux|pourrai) pas|empêch/i, "demande"],
     [/(séance|sortie|elle|c['’]était).{0,30}\b(dur|dure|difficile|costaud)\b/i, "dur"],
   ];
-  const x = l.find(([re]) => re.test(t));
+  // Son temps sur 5 ou 10 km : le coach en a besoin pour régler ses allures. Une sortie racontée (« j'ai fait 5 km en 30 min ») ne compte pas.
+  const chrono = /meilleur|record|chrono|\btemps\b|je (vaux|cours|fais|peux)|capable/i.test(t) && !!(tempsRetenu([t], 5) ?? tempsRetenu([t], 10));
+  const x = l.find(([re]) => re.test(t)) ?? (chrono ? [/./, "autre"] as [RegExp, string] : undefined);
   if (!x || /^\s*(comment|combien|pourquoi|quand|quel|c['’]est quoi|qu['’]est)/i.test(t) && /\?\s*$/.test(t) && !/\bj['’]ai\b|je (me )?(suis|sens)|j['’]étais/i.test(t)) return null;
   // Une simple question (« comment gérer… ? ») n'est pas un ressenti ; une demande de changement en est une même sous forme de question.
   if (/\?\s*$/.test(t.trim()) && !moi && !(x[1] === "demande" && /\b(peux|pourrais|peut|possible|on)\b/i.test(t)) && !/^trop|pas faite/.test(x[1])) return null;
