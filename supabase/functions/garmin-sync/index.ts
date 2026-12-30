@@ -5,6 +5,7 @@ import { unzipSync } from "npm:fflate@0.8.2";
 import { analyser } from "./fit.ts";
 import { monteesDe, rangerCotes } from "./montees.ts";
 import { importer } from "./fichier.ts";
+import { lireSante } from "./sante.ts";
 
 const GARMIN = "https://personal.connectapi.garmin.com";
 const cors = {
@@ -96,6 +97,9 @@ async function synchroniser(user_id: string, ftp: number | null, etat: { decalag
     }
     ok(await db.from("garmin_sync").update({ decalage, historique_fini: fini }).eq("user_id", user_id));
   }
+
+  // Poids, cœur au repos et nuits : en plus, un échec ici ne bloque pas les sorties.
+  await lireSante(db, user_id, async (chemin) => { const r = await garmin(chemin, token); const t = await r.text(); return t ? JSON.parse(t) : null; }).catch((e) => console.error("santé", String(e)));
 
   // D'abord les sorties récentes, puis celles analysées avant l'arrivée des côtes et des séries, puis l'historique.
   const champs = "id,garmin_id,essais,sport,d,detail_etat", mois = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);

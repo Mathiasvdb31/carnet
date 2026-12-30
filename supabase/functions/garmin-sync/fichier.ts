@@ -8,7 +8,7 @@ import { monteesDe, rangerCotes } from "./montees.ts";
 const EPOQUE = 631065600; // les dates FIT partent du 31 décembre 1989
 const SPORTS: Record<number, string> = { 1: "Course", 2: "Vélo", 5: "Natation", 11: "Marche", 12: "Ski", 13: "Ski", 17: "Randonnée", 21: "Vélo" };
 
-export async function importer(db: SupabaseClient, user_id: string, octets: Uint8Array): Promise<{ id: string } | { erreur: string }> {
+export async function importer(db: SupabaseClient, user_id: string, octets: Uint8Array, nom?: string): Promise<{ id: string } | { erreur: string }> {
   let f: Uint8Array | undefined = octets;
   try {
     // Garmin exporte le fichier dans un .zip.
@@ -24,7 +24,7 @@ export async function importer(db: SupabaseClient, user_id: string, octets: Uint
     if (!fiche) return { erreur: "Ton compte n'est pas encore activé." };
     const { cotes, ...detail } = analyser(f, sport === "Vélo" ? fiche.ftp : null, sport);
     const { data, error } = await db.from("sorties").upsert({
-      user_id, source: "fichier", local_id: "fit-" + debut, d: local.slice(0, 10), debut: local, sport, type_garmin: null,
+      user_id, source: "fichier", local_id: "fit-" + debut, d: local.slice(0, 10), debut: local, sport, type_garmin: null, ...(nom ? { nom } : {}),
       km: Math.round((s[9] ?? 0) / 1000) / 100, duree_s: secondes, deplus: s[22] ?? null, w_moy: s[20] ?? null, w_norm: s[34] ?? null, w_max: s[21] ?? null,
       cadence: s[18] ?? null, detail, detail_etat: "ok",
     }, { onConflict: "user_id,local_id" }).select("id").single();

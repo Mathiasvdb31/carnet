@@ -149,4 +149,4 @@ function apercu(){const b=versBlocs(lignes.filter(x=>x.min>0)),z=$('pv-vue');z.r
 $('pv-plus').onclick=()=>{lignes.push({n:1,min:lignes.length?0:15,z:2,rec:0});dessinerLignes()};$('pv-sp').onchange=dessinerLignes;$('prevoir').onclick=()=>editer();$('prep').onclick=()=>{if(!pour)chatVide(vu);show('chat')};$('pv-retour').onclick=()=>show(avant);
 $('pf').onsubmit=async e=>{e.preventDefault();const b=e.submitter,sp=$('pv-sp').value,bl=sp==='Repos'?[]:versBlocs(lignes.filter(x=>x.min>0)),d=$('pv-d').value;if(bl.length>80||bl.some(x=>x.min>600)){$('pv-m').textContent='Déroulé trop long : 80 blocs et 600 minutes par bloc au plus.';return}
  if(b)b.disabled=true;const{error}=await sb.rpc('prevoir',{p_user:vu?.id||user.id,p_id:edite?.id??null,p_d:d,p_sport:sp,p_titre:$('pv-t').value.trim(),p_detail:$('pv-c').value.trim(),p_blocs:bl.length?bl:null});if(b)b.disabled=false;if(error){$('pv-m').textContent='La séance n\'a pas été enregistrée. Réessaie.';return}
- ouvertes.set(lundi(d),true);await refresh();show('sem')};
+ ouvertes.set(lundi(d),true);pousserMontre();await refresh();show('sem')};
