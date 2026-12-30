@@ -104,7 +104,10 @@ export function seancesDites(t: string): number | null {
 }
 
 // Le cadre donné par l'IA, remis dans des limites sensées.
-function cadre(x: Dit, dites: string) {
+function cadre(x: Dit, dites: string, pratiques: string[] = []) {
+  // Les sports cochés dans le profil : un autre sport seulement si le message le nomme.
+  const NOMME: Record<string, RegExp> = { "Vélo": /v[ée]lo|cyclis|home.?trainer|zwift|rouler/i, Course: /cour(se|ir|eur|euse)|à pied|footing|jogging|triathlon/i, Natation: /natation|nag(e|er)|piscine|triathlon/i, Musculation: /muscu|renfo|gainage/i };
+  if (pratiques.length) { const l = liste(x.sports).filter((s) => pratiques.includes(s) || NOMME[s]?.test(dites)); x = { ...x, sports: l.length ? l : pratiques.filter((s) => s in NOMME) }; }
   const auj = aujourdhui(), tot = /aujourd|ce (soir|midi|matin)|tantôt|maintenant/i.test(dites) ? auj : plus(auj, 1);
   if (typeof x.debut !== "string" || !/^\d{4}-\d\d-\d\d$/.test(x.debut) || isNaN(Date.parse(x.debut)) || x.debut > plus(auj, 120)) throw new Error("« debut » invalide, attendu AAAA-MM-JJ dans les prochaines semaines");
   // « La semaine prochaine » commence lundi, même si l'IA part de demain. « Les 2 prochaines semaines » : elle choisit.
@@ -328,7 +331,7 @@ Deno.serve(async (req) => {
           if (!entiere) { const y = semaineEntiere(x, texte, !!lu!.proposition?.length); if (y) { x = y; entiere = true; } }
           if (entiere) {
             // Des semaines complètes : tout est construit par le code, l'IA n'a donné que le cadre.
-            const k = cadre(x, texte);
+            const k = cadre(x, texte, lu!.pratiques);
             k.sansFractionne = [...new Set([...k.sansFractionne, ...sansFractionne(dites)])];
             const dit = await noter(x);
             const plan = planifier(k, lu!);

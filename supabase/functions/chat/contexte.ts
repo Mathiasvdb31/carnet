@@ -182,7 +182,7 @@ export async function sortieDetail(sb: SupabaseClient, id: string, athlete: stri
 export const LONGUE = 5;
 // moyenne : secondes par semaine sur 4 semaines ; longues : plus longue sortie récente par sport.
 // proposition : celle qui attend encore une réponse ; aNoter : seuils dits au chat mais pas encore dans la fiche.
-export type Lu = Athlete & { texte: string; suivi: boolean; prenom: string | null; seuil: number | null; proposition: Seance[] | null; aNoter: { ftp: number | null; seuil: number | null } };
+export type Lu = Athlete & { pratiques: string[]; texte: string; suivi: boolean; prenom: string | null; seuil: number | null; proposition: Seance[] | null; aNoter: { ftp: number | null; seuil: number | null } };
 
 // Le niveau sert à doser les séances. Ce que dit le coach passe avant tout, puis l'indice le plus haut.
 export function niveauDe(x: { ftp: number | null; seuil: number | null; infos: Record<string, unknown>; memoire: string[]; moyenne: number }): { niveau: Niveau; pourquoi: string } {
@@ -260,7 +260,9 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   if (seuil) l.push(`Allure au seuil en course : ${allure(seuil)} par km. Les 5 zones de course : ${reperesCourse(seuil)}.`);
   else if (athlete) l.push("Allure au seuil en course : INCONNUE.");
   const i = infos;
-  const dit = [["Objectif", i.objectif], ["Temps disponible", i.heures], ["Expérience", i.experience], ["Sport avant Carnet", ({ jamais: "presque jamais", avant: "oui, mais arrêté depuis un moment", regulier: "oui, régulièrement", competition: "oui, en compétition" } as Record<string, string>)[String(i.passe)]], ["Contraintes et blessures", i.contraintes]].filter(([, v]) => v).map(([k, v]) => `- ${k} : ${coupe(String(v), 400)}`);
+  const temps = Object.entries({ "5": "5 km", "10": "10 km", "21": "semi", "42": "marathon", n200: "200 m nage", n400: "400 m nage" }).filter(([k]) => Number(i.records?.[k])).map(([k, n]) => { const s = Number(i.records[k]), p = (x: number) => String(x).padStart(2, "0"); return `${n} en ${s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor(s % 3600 / 60))}` : Math.floor(s / 60)}:${p(s % 60)}`; });
+  const pratiques = (Array.isArray(i.sports) ? i.sports : []) as string[];
+  const dit = [["Objectif", i.objectif], ["Sports pratiqués", pratiques.length ? `seulement ${pratiques.join(", ")}` : ""], ["Meilleurs temps", temps.join(", ")], ["Temps disponible", i.heures], ["Expérience", i.experience], ["Sport avant Carnet", ({ jamais: "presque jamais", avant: "oui, mais arrêté depuis un moment", regulier: "oui, régulièrement", competition: "oui, en compétition" } as Record<string, string>)[String(i.passe)]], ["Contraintes et blessures", i.contraintes]].filter(([, v]) => v).map(([k, v]) => `- ${k} : ${coupe(String(v), 400)}`);
   // Les faits les plus récents d'abord, dans la place disponible.
   let place = 1400;
   const retenus = [...memoire].reverse().filter((x) => (place -= x.length) > 0).reverse();
@@ -313,7 +315,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
     if (m) longues.set("Course", m); else longues.set("Course", longues.get("Course")! * 0.7);
   }
   return {
-    passe: (infos.passe ?? null) as Passe | null, forme, course, marche,
+    pratiques, passe: (infos.passe ?? null) as Passe | null, forme, course, marche,
     texte: l.join("\n"), suivi: estSuivi, prenom: fiche.data.prenom ?? null, dispos: libre, moyenne: quatre, longues, douleur, ftp: f ?? null, seuil, testPrevu: !!testPrevu, niveau, pourquoi, pas, objectif,
     heuresDites: heuresDe(infos.heures), prevues: aVenir, proposition: attend && !attend.acceptee ? attend.proposition as Seance[] : null, aNoter: { ftp: ditFtp, seuil: ditSeuil },
   };

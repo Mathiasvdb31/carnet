@@ -116,7 +116,7 @@ const horsLigne=()=>$('sync-t').textContent='Hors ligne : dernières données en
 async function refresh(){if(!user)return;const n=++charge,qui=user.id,v=vu,rg=nbRegl;if(!navigator.onLine){horsLigne();return}
  try{const rien={data:null},[a,b,o,k,c,p,u,di,re,sa,mo]=await Promise.all([v?sb.rpc('athlete_fiche',{p:v.id}).maybeSingle():sb.from('sportifs').select('prenom,nom,ftp,ftp_le,contenu,infos,memoire,est_coach,coach_id,reglages').maybeSingle(),v?rien:sb.from('garmin_sync').select('historique_fini,dernier_succes,erreur').maybeSingle(),v?rien:sb.from('nolio_sync').select('nb,dernier_succes,erreur').maybeSingle(),v?rien:sb.rpc('mon_coach'),tout(),lire('prevues','id,d,sport,titre,detail,blocs,origine,masquee').gte('d',plusJ(auj(),-180)).order('d').order('id'),v?sb.from('suivis').select('memoire').eq('athlete_id',v.id).maybeSingle():rien,lire('dispos','d,minutes').gte('d',lundi(auj())).order('d'),lire('retours','id,d,ressenti,texte,maj_le,lu_le,prevue_id').gte('d',plusJ(auj(),-30)).order('d',{ascending:false}),lire('sante','d,poids,fc_repos,vfc,sommeil_s,sommeil_note').gt('d',plusJ(auj(),-366)).order('d'),sb.rpc('montre_etat',v?{p:v.id}:{}).maybeSingle()]);
   const e=a.error||b.error||o.error||k.error||p.error||u.error||di.error||re.error||sa.error||mo.error;if(e)throw e;if(n!==charge||user?.id!==qui||vu!==v)return;
-  if(v&&!a.data){fermerAthlete();show('ath');chargerAthletes();return}if(!v&&a.data&&rg!==nbRegl)a.data.reglages=mesReglages;D={fiche:a.data,sync:b.data,nolio:o.data,coach:k.data,suivi:u.data,sorties:c,prevues:p.data,dispos:di.data,retours:re.data,sante:sa.data,montre:mo.data,minis:D.minis};if(!v)appliquerReglages();garder();draw();pastille();ouvrirLien();
+  if(v&&!a.data){fermerAthlete();show('ath');chargerAthletes();return}if(!v&&a.data&&rg!==nbRegl)a.data.reglages=mesReglages;D={fiche:a.data,sync:b.data,nolio:o.data,coach:k.data,suivi:u.data,sorties:c,prevues:p.data,dispos:di.data,retours:re.data,sante:sa.data,montre:mo.data,minis:D.minis};if(!v)appliquerReglages();garder();draw();pastille();chargerPhotos();ouvrirLien();
   if(!a.data)$('futur').replaceChildren(el('div','card mut',"Ton compte n'est pas encore activé."))}
  catch(e){if(n===charge)horsLigne()}}
 
@@ -125,10 +125,10 @@ async function reprendre(){let l;try{l=JSON.parse(localStorage.getItem(LOCAL)||'
  const{error}=await sb.from('sorties').upsert(l.map(r=>({local_id:String(r.id),d:r.d,sport:r.sp,km:r.km,duree_s:Math.round(r.min*60),w_moy:r.w?Math.round(r.w):null})),{onConflict:'user_id,local_id',ignoreDuplicates:true});
  if(!error)localStorage.removeItem(LOCAL)}
 
-async function entrer(u){if(user?.id===u.id)return;user=u;vu=null;semaines=8;ouvertes.clear();D=VIDE();localStorage.removeItem('carnet.cache');
+async function entrer(u){if(user?.id===u.id)return;user=u;vu=null;semaines=8;ouvertes.clear();D=VIDE();lirePhotos();localStorage.removeItem('carnet.cache');
  try{const c=JSON.parse(localStorage.getItem(CACHE));if(c?.qui===u.id)D={...VIDE(),...c.D}}catch{}
  appliquerReglages();choisis.clear();$('d').value=auj();chatVide();$('futur').replaceChildren(el('p','mut','Chargement…'));draw();show(dernierCal='sem');if(invitation)accueillir();await reprendre();await refresh();revoirAppareil()}
-function sortir(){user=null;vu=null;D=VIDE();localStorage.removeItem(CACHE);localStorage.removeItem('carnet.cache');ouvertes.clear();chatVide();$('futur').replaceChildren();draw();$('det').replaceChildren();$('cv').replaceChildren();$('pro-t').textContent='Profil';viderCoach();viderReglages();if(invitation&&page_!=='inv')accueillir();else if(!invitation)show('login')}
+function sortir(){user=null;vu=null;D=VIDE();localStorage.removeItem(CACHE);localStorage.removeItem('carnet.cache');ouvertes.clear();chatVide();$('futur').replaceChildren();draw();$('det').replaceChildren();$('cv').replaceChildren();$('pro-t').textContent='Profil';viderPhotos();viderCoach();viderReglages();if(invitation&&page_!=='inv')accueillir();else if(!invitation)show('login')}
 // setTimeout : supabase-js déconseille d'appeler la base depuis ce rappel.
 addEventListener('DOMContentLoaded',()=>sb.auth.onAuthStateChange((e,s)=>setTimeout(()=>s?.user?entrer(s.user):(e==='SIGNED_OUT'||e==='INITIAL_SESSION')&&sortir(),0)));
 
@@ -154,6 +154,7 @@ function entete(ic,t,sous,date){const h=el('div','titre'),x=el('div');x.append(e
 // Ce qu'il faut viser : watts à vélo, allure en course. Précis si la séance donne la part du seuil, sinon la plage de la zone.
 const seuilC=()=>D.fiche?.infos?.seuil_course;
 function repere(b,sport){if(sport==='Vélo'&&ftp()){const F=ftp();return b.p?` (${Math.round(b.p*F/5)*5} W)`:` (${b.z===1?'moins de '+Math.round(BORNES[0]*F):b.z===7?'plus de '+Math.round(BORNES[5]*F):Math.round(BORNES[b.z-2]*F)+' à '+Math.round(BORNES[b.z-1]*F)} W)`}
+ const N=D.fiche?.infos?.seuil_natation;if(sport==='Natation'&&N)return b.z>5?'':` (${b.p?mmss(N/b.p):plageNat(b.z,N)} /100 m)`;
  return sport==='Course'&&seuilC()?` (${b.p?allure(seuilC()/b.p,1):plage(b.z,seuilC())})`:''}
 const minutes=m=>{const s=Math.round(m*60);return s<60?s+' s':s%60?Math.floor(s/60)+' min '+String(s%60).padStart(2,'0'):s/60+' min'};
 // Répétitions regroupées ; la dernière n'a souvent pas de récupération, elle compte quand même.
@@ -207,7 +208,7 @@ function carteNote(r){const c=el('div','card'),t=el('textarea'),m=el('div','mut'
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v23';let saisie=0,neuve=false;
+const VERSION='carnet-v24';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&!dictee&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;

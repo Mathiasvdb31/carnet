@@ -45,7 +45,7 @@ ul,ol{margin:0;padding-left:20px}li{margin-top:6px}
 
 /* Tableau de bord et analyses */
 .entete{display:flex;align-items:center;justify-content:space-between;gap:10px}.entete h2{margin:0;font-size:19px}.entete .rond{margin:-6px -8px -6px 0;color:var(--mut)}
-.six{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 0;margin-top:12px}.six div{font-size:12px;color:var(--mut);padding-left:12px;border-left:1px solid var(--line);white-space:nowrap}.six div:nth-child(3n+1){padding-left:0;border:0}.six b{display:block;font-size:22px;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.25}.six i{font-style:normal;font-weight:400;font-size:12px;color:var(--mut);margin-left:3px;letter-spacing:0}
+.six{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 0;margin-top:12px}.six>*{font-size:12px;color:var(--mut);padding-left:12px;border-left:1px solid var(--line);white-space:nowrap}.six>:nth-child(3n+1){padding-left:0;border:0}.six b{display:block;font-size:22px;letter-spacing:-.02em;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.25}.six i{font-style:normal;font-weight:400;font-size:12px;color:var(--mut);margin-left:3px;letter-spacing:0}
 .mini .card{display:flex;flex-direction:column;gap:2px;text-align:left;min-width:0}.mini b{font-size:17px;letter-spacing:-.01em;line-height:1.25}.mini svg{margin-top:auto}.mini svg{width:100%;height:34px;padding-top:6px;box-sizing:content-box}
 .annee{display:flex;align-items:center;justify-content:space-between;width:100%;text-align:left}.annee b{font-size:18px}.annee .ic{color:var(--mut);width:20px}.plan{margin:4px 0 0}
 .segments{display:flex;width:fit-content;max-width:100%;margin:10px auto 4px;padding:3px;border-radius:18px;background:var(--doux)}.segments button{padding:9px 14px;border-radius:15px;font-size:14px;color:var(--mut);white-space:nowrap}.segments button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:650;box-shadow:var(--ombre)}
@@ -147,3 +147,19 @@ label input,label select,label textarea{font-size:16px}
 .card :is(li,p) a{color:var(--vio)}
 /* Avis après une séance, zones de course */
 .avis{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.avis button{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);font-weight:600;color:var(--ink)}.avis button.oui{background:var(--ink);color:var(--bg);border-color:var(--ink)}.avis button:disabled{opacity:.5}.avis+.mut:not(:empty){margin-top:8px}#avis .card p,.allures p{margin:0 0 4px}.allures .big{margin-top:14px}.zc small{display:block;color:var(--mut);font-size:13px}.zc div{align-items:start}.zc i{margin-top:6px}
+
+/* La personne : photo, étiquettes, temps et zones */
+.rondnom{overflow:hidden;background:color-mix(in srgb,var(--teinte,var(--mut)) 20%,var(--card));color:color-mix(in srgb,var(--teinte,var(--ink)) 45%,var(--ink))}.rondnom img{width:100%;height:100%;object-fit:cover;display:block}.rondnom.grand{width:76px;height:76px;font-size:26px}.rondnom.grand .ic{width:30px;height:30px}.rondnom.petit{width:32px;height:32px;font-size:13px}
+#ath-n{display:flex;align-items:center;gap:9px;min-width:0}#ath-n span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.identite{display:flex;gap:14px;align-items:flex-start}.identite>div{flex:1;min-width:0;padding-top:4px}.identite h2{margin:0;font-size:22px;overflow-wrap:anywhere;line-height:1.2}.identite>.rond{margin:-6px -8px 0 0;color:var(--mut)}
+.portrait{position:relative;flex:none;padding:0;border-radius:50%}.crayon{position:absolute;right:-4px;bottom:-2px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--bg);border:2px solid var(--card)}.crayon .ic{width:16px;height:16px}
+.etiquettes{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.etiquettes span{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;padding:4px 10px;border-radius:14px;background:var(--doux)}.etiquettes .ic{width:16px;height:16px}.etiquettes .serie{background:color-mix(in srgb,var(--ok) 16%,var(--card));color:color-mix(in srgb,var(--ok) 60%,var(--ink))}
+.six button{text-align:left;padding-top:0;padding-bottom:0;padding-right:0;min-height:44px;align-self:start}.six button small{display:block;font-size:13px;font-weight:650;color:var(--vio)}
+.avecphoto{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;padding:8px 0;font-weight:600}.avecphoto .rondnom.grand{width:96px;height:96px;font-size:32px}
+.cadre{display:block;width:min(100%,300px);aspect-ratio:1;margin:4px auto 10px;border-radius:50%;touch-action:none;cursor:grab;background:var(--doux)}#feuille input[type=range]{min-height:44px;padding:0;border:0;background:none;accent-color:var(--ink)}
+.moi-r{display:flex;align-items:center;gap:14px;width:100%;text-align:left}.moi-r>div{flex:1;min-width:0}.moi-r b{font-size:18px}.moi-r>.ic{width:18px;height:18px;color:var(--mut)}
+.moncoach{display:flex;align-items:center;gap:12px;margin-bottom:10px;font-size:17px}.anniv{font-size:14px;font-weight:650;color:color-mix(in srgb,var(--ok) 60%,var(--ink))}
+.card h3{font-size:17px;margin:22px 0 0;padding-top:16px;border-top:1px solid var(--line)}.dits{margin:12px 0 0!important}.lien{width:100%;min-height:44px;margin-top:6px;color:var(--mut);font-weight:600}
+.zones .segments,#pro-allures .segments{margin-top:12px}
+.athlete>div{flex:1}.nomligne{display:flex;align-items:center;justify-content:space-between;gap:8px}.nomligne b{font-size:18px;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#accueil .card>*+h2{margin-top:20px}
