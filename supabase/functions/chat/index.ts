@@ -84,6 +84,15 @@ function heuresDites(t: string): number | null {
   return h >= 3 && h <= 30 && !/^\s*(max|de (sommeil|route|vol))/i.test(t.slice(l[0].index! + l[0][0].length)) ? h : null;
 }
 
+// « Surtout du vélo », « que de la course » : le sport voulu, avec ou sans les autres.
+const SPORT = "(vélo|velo|home.?trainer|ht\\b|course|courir|cap\\b|running|run\\b|natation|nager|nage\\b)", nomSport = (t: string) => /^(v[ée]lo|home|ht)/i.test(t) ? "Vélo" : /^na/i.test(t) ? "Natation" : "Course";
+export function sportVoulu(t: string): { surtout: string | null; seul: boolean } {
+  const de = "(?: (?:du|de la|en|au|à|le|la|faire du|faire de la))?", seul = t.match(new RegExp(`\\bque (?:du|de la|en) ${SPORT}|\\b(?:uniquement|seulement|exclusivement)${de} ${SPORT}|${SPORT} (?:uniquement|seulement|exclusivement)`, "i"));
+  if (seul) return { surtout: nomSport((seul[1] ?? seul[2] ?? seul[3])), seul: true };
+  const m = t.match(new RegExp(`(?<!pas )\\b(?:surtout|principalement|majoritairement|essentiellement|avant tout|en priorité|priorité)${de} ${SPORT}`, "i"));
+  return { surtout: m ? nomSport(m[1]) : null, seul: false };
+}
+
 // Le cadre donné par l'IA, remis dans des limites sensées.
 function cadre(x: Dit, dites: string) {
   const auj = aujourdhui(), tot = /aujourd|ce (soir|midi|matin)|tantôt|maintenant/i.test(dites) ? auj : plus(auj, 1);
@@ -91,8 +100,10 @@ function cadre(x: Dit, dites: string) {
   // « La semaine prochaine » commence lundi, même si l'IA part de demain. « Les 2 prochaines semaines » : elle choisit.
   const suivante = /(la|sa|ma|cette|une|pour) semaine (prochaine|qui vient|suivante)|(d[èe]s|[àa] partir d[eu]|le|pour) lundi( prochain)?/i.test(dites) && !/(reste|fin) de (la|cette) semaine|cette semaine et|demain/i.test(dites), une = suivante && /(la|sa|ma) semaine (prochaine|qui vient|suivante)/i.test(dites) && !/\b([2-4]|deux|trois|quatre|plusieurs) (prochaines )?semaines|semaines/i.test(dites);
   const lundi = plus(lundiDe(auj), 7), debut = suivante && x.debut < lundi ? lundi : x.debut < tot ? tot : x.debut, n = une ? 1 : Math.round(nombre(x.semaines, 1, 4) ?? 2), sports = liste(x.sports).filter((s) => ["Vélo", "Course", "Natation", "Musculation"].includes(s));
+  const voulu = sportVoulu(dites);
   return {
-    debut, semaines: Math.min(5, n + ([5, 6, 0].includes(numJour(debut)) ? 1 : 0)), sports: [...new Set(sports)], accents: [...new Set(liste(x.travailler).filter((a) => ACCENTS.includes(a)))],
+    surtout: voulu.surtout,
+    debut, semaines: Math.min(5, n + ([5, 6, 0].includes(numJour(debut)) ? 1 : 0)), sports: voulu.seul ? [voulu.surtout!] : [...new Set(sports)], accents: [...new Set(liste(x.travailler).filter((a) => ACCENTS.includes(a)))],
     heures: heuresDites(dites) ?? nombre(x.heures, 1, 30), parSemaine: nombre(x.seances_par_semaine, 1, 14), doublettes: x.doublettes === true, ht: x.ht === true, maxHt: nombre(x.max_ht_min, 20, 300),
     repos: liste(x.jours_repos).map(jour).filter((j) => j >= 0), longue: jour(x.jour_longue) >= 0 ? jour(x.jour_longue) : null, sansFractionne: liste(x.sans_fractionne),
     remplacer: x.remplacer === true, ignorerDispos: x.depasser_dispos === true, sansTest: x.sans_test === true,

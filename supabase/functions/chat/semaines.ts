@@ -13,6 +13,7 @@ export type Seance = { d: string; sport: string; titre: string; detail: string; 
 export type Cadre = {
   debut: string; semaines: number; sports: string[]; accents: string[]; heures: number | null; parSemaine: number | null; doublettes: boolean;
   ht: boolean; maxHt: number | null; repos: number[]; longue: number | null; sansFractionne: string[]; remplacer: boolean; ignorerDispos: boolean; sansTest: boolean;
+  surtout?: string | null; // « surtout du vélo » : passe avant le sport de l'objectif
 };
 export type Athlete = {
   niveau: Niveau; pourquoi: string; objectif: string; heuresDites: number | null; moyenne: number; longues: Map<string, number>;
@@ -54,7 +55,7 @@ const jourDeCourse = (S: string, cible: string) => S === "Vélo"
 
 export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: string } {
   const n = a.niveau, notes: string[] = [], sortie: Seance[] = [], fin = plus(lundiDe(c.debut), 7 * c.semaines - 1);
-  const sports = c.sports.length ? c.sports : ["Vélo"], principal = sportPrincipal(sports, a.objectif), triathlon = /triathlon|ironman|half|70\.3/i.test(a.objectif);
+  const sports = [...new Set([...(c.surtout ? [c.surtout] : []), ...(c.sports.length ? c.sports : ["Vélo"])])], vise = sportPrincipal([...sports, "Vélo", "Course"], a.objectif), principal = c.surtout ?? sportPrincipal(sports, a.objectif), triathlon = /triathlon|ironman|half|70\.3/i.test(a.objectif);
   const garde = c.remplacer ? [] : a.prevues.filter((s) => s.d >= c.debut && s.d <= fin && s.sport !== "Repos");
   // Ce qui compte pour l'enchaînement : le plan déjà là, même hors de la période.
   const durs = new Set(a.prevues.filter((s) => (s.d < c.debut || s.d > fin || !c.remplacer) && estDure(s)).map((s) => s.d));
@@ -92,7 +93,7 @@ export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: str
   let montee = 0, renfos = 0, kMarche = a.marche ?? 0, affute = false, jourJ = false;
   // La semaine de la course : du facile, un court rappel d'allure, repos l'avant-veille, réveil la veille.
   const semaineCourse = (jours: string[], place: Map<string, number>, fixes: Seance[]) => {
-    const J = epreuve!.d, S = principal === "Natation" || principal === "Musculation" ? "Course" : principal, met = (d: string, modele: string, D: number | null) => {
+    const J = epreuve!.d, S = vise === "Natation" || vise === "Musculation" ? "Course" : vise, met = (d: string, modele: string, D: number | null) => {
       const p = place.get(d) ?? 0, ht = S === "Vélo" && c.ht;
       if (p >= 20 && d < J) sortie.push({ d, sport: S, ...construire(modele, { n, s: 0, D: D === null ? null : Math.min(D, p), ht, cible }), modele });
     };
@@ -208,7 +209,7 @@ export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: str
     }
 
     // Le reste : du facile, réparti entre les sports et les jours encore libres.
-    const parts = new Map(sports.map((s) => [s, s === "Musculation" ? 0.06 : s === "Natation" ? (triathlon ? 0.22 : 0.18) : s === principal ? 0.5 : 0.35])), somme = [...parts.values()].reduce((x, y) => x + y, 0);
+    const parts = new Map(sports.map((s) => [s, s === "Musculation" ? 0.06 : s === "Natation" ? (triathlon ? 0.22 : 0.18) : s === principal ? (c.surtout ? 0.8 : 0.5) : c.surtout ? 0.2 : 0.35])), somme = [...parts.values()].reduce((x, y) => x + y, 0);
     const fait = (s: string) => semaine.filter((x) => x.sport === s).reduce((t, x) => t + (total(x.blocs) || 35), 0) + fixes.filter((x) => x.sport === s).reduce((t, x) => t + total(x.blocs), 0);
     const plafond = (s: string) => s === "Vélo" ? (c.ht ? Math.min(c.maxHt ?? 999, [45, 60, 75, 90][n - 1]) : [75, 105, 150, 180][n - 1]) : s === "Course" ? [40, 55, 70, 80][n - 1] : s === "Natation" ? [40, 45, 55, 60][n - 1] : 40, plancher = (s: string) => s === "Vélo" ? (c.ht ? 45 : [40, 45, 60, 60][n - 1]) : s === "Natation" ? 40 : s === "Musculation" ? 35 : [30, 35, 40, 45][n - 1];
     const reste = () => cible_ - semaine.reduce((t, x) => t + (total(x.blocs) || 35), 0);
