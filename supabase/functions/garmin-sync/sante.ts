@@ -49,5 +49,5 @@ export async function lireSante(db: SupabaseClient, user_id: string, lire: (chem
   const lignes = [...par].filter(([, j]) => Object.values(j).some((x) => x !== null)).map(([d, j]) => ({ user_id, d, ...j, source: "garmin", maj: new Date().toISOString() }));
   if (lignes.length) { const { error } = await db.from("sante").upsert(lignes, { onConflict: "user_id,d" }); if (error) throw new Error(error.message); }
   console.log("santé", lignes.length, "jours", (["poids", "fc_repos", "vfc", "sommeil_s", "sommeil_note"] as const).map((c) => c + ":" + lignes.filter((l) => l[c] !== null).length).join(" "));
-  if (!derniere.data || !lignes.some((l) => l.sommeil_s !== null)) for (const f of formes) console.log("forme", f.slice(0, 1500));
+  if (!derniere.data) for (const f of formes) console.log("forme", f.slice(0, 1500));
 }
