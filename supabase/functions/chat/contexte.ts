@@ -420,13 +420,13 @@ export function verifierSeances(x: unknown, corriger = false, lu: { niveau: Nive
       // Distance dictée (« un run de 8 km ») : elle reste dans le titre, la durée est estimée à l'allure facile du niveau.
       const k = MODELES[modele], km = Number(s.km) || Number(/(\d+(?:[.,]\d+)?)\s*km\b/i.exec(s.titre ?? "")?.[1].replace(",", ".")) || 0, parKm = k.sport === "Course" ? lu.seuil ? lu.seuil * 1.25 / 60 : [7.2, 6.2, 5.2, 4.5][lu.niveau - 1] : k.sport === "Vélo" ? 60 / [22, 26, 29, 32][lu.niveau - 1] : 0;
       const loin = km > 0 && km <= 300 && parKm > 0 && /_(endurance|recup|long|progressif)$/.test(modele), D = loin ? Math.max(15, Math.round(km * parKm / 5) * 5) : Number(s.duree_min) || 0, ht = MODELES[modele].sport === "Vélo" && (s.ht === true || /\bht\b|home.?trainer/i.test(`${s.titre ?? ""} ${s.detail ?? ""}`));
-      Object.assign(s, construire(modele, { n: lu.niveau, s: lu.pas, D: D >= 15 ? D : null, ht }), { sport: MODELES[modele].sport, deroule: "" });
+      Object.assign(s, construire(modele, { n: lu.niveau, s: lu.pas, D: D >= 15 ? D : null, ht, fiche: [1, 2, 3].includes(Number(s.niveau_fiche)) ? Number(s.niveau_fiche) : undefined }), { sport: MODELES[modele].sport, deroule: "" });
       if (loin) s.titre = s.titre.replace(/\d+ h( \d\d)?|\d+ min/, `${String(km).replace(".", ",")} km`);
     }
     if (!SPORTS.includes(s.sport)) throw faux("sport inconnu");
     if (s.sport === "Repos" && !s.titre) s.titre = "Repos";
     if (typeof s.titre !== "string" || !s.titre.trim() || s.titre.length > 120) throw faux("titre de 1 à 120 caractères");
-    if (s.detail != null && (typeof s.detail !== "string" || s.detail.length > 1000)) throw faux("détail trop long");
+    if (s.detail != null && (typeof s.detail !== "string" || s.detail.length > (modele ? 4000 : 1000))) throw faux("détail trop long");
     if (estTest(s)) Object.assign(s, TEST, { titre: /\bht\b|trainer/i.test(s.titre) ? "Test FTP HT" : "Test FTP", blocs: undefined });
     let blocs: Bloc[] | null = null;
     if (typeof s.deroule === "string" && s.deroule.trim()) {

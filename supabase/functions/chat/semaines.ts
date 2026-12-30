@@ -224,7 +224,7 @@ export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: str
       const retard = (s: string) => (parts.get(s)! / somme * cible_ - fait(s)) / 60 - (s === "Course" && voisin.some((x) => x.sport === "Course" && (estDure(x) || x.modele === "course_long")) ? 0.8 : 0) - (recup && s === "Course" ? 1.5 : 0);
       const S = ok.sort((x, y) => retard(y) - retard(x))[0], D = cinq(Math.min(Math.max(minutes, plancher(S)), plafond(S), libre, recup ? 50 : 999));
       if (D < Math.min(plancher(S), libre)) return false;
-      const m = S === "Vélo" ? (recup && n > 1 ? "velo_recup" : varie("Vélo") ? "velo_progressif" : "velo_endurance") : S === "Course" ? (recup && n > 2 ? "course_recup" : varie("Course") ? "course_progressif" : "course_endurance") : S === "Natation" ? ["nat_technique", "nat_endurance", "nat_seuil"][recup || n === 1 ? 0 : kNat++ % 3] : "renfo";
+      const m = S === "Vélo" ? (recup && n > 1 ? "velo_recup" : varie("Vélo") ? "velo_progressif" : "velo_endurance") : S === "Course" ? (recup && n > 2 ? "course_recup" : varie("Course") ? "course_progressif" : "course_endurance") : S === "Natation" ? ["nat_technique", "nat_endurance", "nat_seuil"][recup || n === 1 ? 0 : kNat++ % 3] : !sports.includes("Vélo") && sports.includes("Course") ? "renfo_coureur" : sports.includes("Vélo") && !sports.includes("Course") ? "renfo_cycliste" : "renfo";
       ajoute(d, S, m, Math.min(D, libre), etape);
       return true;
     };

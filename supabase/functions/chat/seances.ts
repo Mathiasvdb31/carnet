@@ -1,3 +1,4 @@
+import "../../../renfo-donnees.js";
 // Le catalogue : l'IA choisit une séance et une durée, ce fichier en fait une séance complète et cohérente,
 // dosée selon le niveau. « p » est la part du seuil : FTP à vélo, vitesse au seuil en course et en natation.
 export type Bloc = { min: number; z: number; p?: number };
@@ -5,7 +6,7 @@ export type Niveau = 1 | 2 | 3 | 4;
 export const NIVEAUX = ["débutant", "régulier", "entraîné", "haut niveau"];
 // n : niveau ; s : étape de progression (0 à 2) ; D : durée voulue ; facile : longue sans blocs soutenus ;
 // fin : longue avec du travail dans la dernière heure ; sem : semaine du programme marche et course ; cible : course préparée.
-export type Voulu = { n: Niveau; s: number; D: number | null; ht: boolean; facile?: boolean; fin?: boolean; sem?: number; cible?: string };
+export type Voulu = { n: Niveau; s: number; D: number | null; ht: boolean; facile?: boolean; fin?: boolean; sem?: number; cible?: string; fiche?: number };
 type Faite = { titre: string; detail: string; blocs: Bloc[] | null };
 
 const b = (min: number, z: number, p?: number): Bloc => p ? { min, z, p } : { min, z };
@@ -207,13 +208,14 @@ export const MODELES: Record<string, Modele> = {
   nat_endurance: { sport: "Natation", aide: "endurance", faire: (v) => nage(v, "Endurance", "But : nager longtemps avec la même technique.", (d) => { const m = v.n > 2 ? 400 : 200, k = Math.max(2, Math.floor(d / m)); return { m: k * m, texte: `${k} × ${m} m à allure facile et régulière, 20 s de repos. Respire tous les 3 temps si tu peux.` }; }, 2, 0.9) },
   nat_seuil: { sport: "Natation", aide: "seuil, séries de 100 à 200 m", faire: (v) => nage(v, "Seuil", "But : tenir une allure soutenue.", (d) => { const m = v.n > 2 && v.s ? 200 : 100, k = Math.max(4, Math.min([8, 10, 16, 20][v.n - 1] * 100 / m, Math.floor(d * 0.8 / m))); return { m: Math.floor(k) * m, texte: `${Math.floor(k)} × ${m} m à ton allure de 1 500 m, ${m === 100 ? 15 : 20} s de repos. Toutes les répétitions au même temps.` }; }, 4, 1) },
   nat_vitesse: { sport: "Natation", aide: "vitesse, 50 m rapides", faire: (v) => nage(v, "Vitesse", "But : vitesse de bras.", (d) => { const k = Math.max(6, Math.min([8, 12, 16, 20][v.n - 1], Math.floor(d * 0.6 / 50))); return { m: k * 50, texte: `${k} × 50 m rapides, 30 s de repos. Garde de longs appuis, même quand ça brûle.` }; }, 5, 1.08) },
-  renfo: { sport: "Musculation", aide: "renforcement 30 à 45 min", faire: (v) => {
-    const t = v.n > 2 ? 3 : 2, a = (v.sem ?? 0) % 2 === 0;
-    return { titre: `Renforcement ${heures(v.D ?? 35)}`, detail: `But : ${v.n > 2 ? "plus de force pour le même souffle, et moins de blessures" : "protéger le dos, les hanches et les genoux"}. 5 min d'échauffement, puis ${t} tours, 45 s de repos entre les exercices :\n${(a
-      ? ["planche 45 s, puis planche de côté 30 s de chaque côté", `squats ${v.n > 2 ? "sur une jambe, 8 par jambe" : "15"}`, "fentes 10 par jambe", "pont fessier sur une jambe, 12 par jambe", "montées sur la pointe des pieds, 20"]
-      : ["gainage dos (superman) 12, lentement", `montées sur une chaise ${v.n > 2 ? "12" : "8"} par jambe`, "soulevé de terre sur une jambe 10 par jambe, sans charge ou avec un sac", "chaise contre un mur 45 s", "mollets sur une jambe, 12 par jambe"]).map((x) => "- " + x).join("\n")}\n${v.n > 2 ? "En salle, si tu connais bien le geste : squat, presse ou soulevé de terre, 3 × 5 lourd avec 2 à 3 min de repos, c'est ce qui marche le mieux. " : ""}Propre plutôt que vite.`, blocs: null };
-  } },
+  // Sans précision : en alternance, les fiches complètes à pied et à vélo.
+  renfo: { sport: "Musculation", aide: "renforcement complet", faire: (v) => MODELES[(v.sem ?? 0) % 2 === 0 ? "renfo_coureur" : "renfo_cycliste"].faire(v) },
 };
+// Les fiches de renforcement, avec leurs dessins dans l'appli : mêmes textes que la bibliothèque (renfo-donnees.js).
+export const FICHES = (globalThis as any).RENFO as { F: Record<string, { t: string; but: string; fois: number; sem: number }>; titre: (f: string, n: number) => string; detail: (f: string, n: number) => string; duree: (f: string, n: number) => number };
+// Niveau de la fiche : celui qui est demandé ; sinon un cran prudent, car être fort à vélo ne dit rien de l'habitude de la musculation.
+const niveauFiche = (v: Voulu, f: string) => v.fiche ?? (v.n === 1 || f === "salle" ? 1 : 2);
+for (const f in FICHES.F) MODELES["renfo_" + f] = { sport: "Musculation", aide: `renforcement ${FICHES.F[f].t.toLowerCase()}, ${FICHES.F[f].fois} fois/sem`, faire: (v) => ({ titre: FICHES.titre(f, niveauFiche(v, f)), detail: FICHES.detail(f, niveauFiche(v, f)), blocs: null }) };
 // Dure : au moins 8 min à 88 % du seuil ou plus (côtes et sprints comptent selon le catalogue).
 export const effort = (l: Bloc[] | null) => (l ?? []).reduce((a, x) => a + ((x.p ?? (x.z >= 4 ? 1 : 0)) >= 0.88 && x.z >= 3 ? x.min : 0), 0);
 // Séance d'un autre coach sans déroulé : le titre dit souvent si elle est dure.

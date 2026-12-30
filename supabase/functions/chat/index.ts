@@ -95,6 +95,9 @@ export function sportVoulu(t: string): { surtout: string | null; seul: boolean }
   return { surtout: m ? nomSport(m[1]) : null, seul: false };
 }
 
+// Les parties du corps et les mots du renforcement : le catalogue des fiches s'ajoute alors.
+const RENFORCER = /renforc|proprio|[ée]quilibre|genou|cheville|ischio|quadri|mollet|achille|adducteur|fessier|hanche|abdo|\bdos\b|[ée]paule|haut du corps|pompes|squat|\bfiches?\b|en salle|\bpieds?\b/i;
+
 // « 3 séances », « 4 fois par semaine » : le nombre voulu, même si l'IA l'oublie. « 2 séances de seuil » n'est pas un total.
 const NB: Record<string, number> = { une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7 };
 export function seancesDites(t: string): number | null {
@@ -129,7 +132,8 @@ export function semaineEntiere(x: Dit, dites: string, enAttente: boolean): Dit |
   if (enAttente || !/\b(semaines?|programme|prochains jours|mois|plan (d['’]entra[iî]nement|complet|pour))\b/i.test(dites)) return null;
   if (/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain)\b/i.test(dites) || /\d\s*(x|×|fois)\s*\d|\b(ajoute|déplace|remplace|mets|enlève|retire)\b/i.test(dites)) return null;
   const l: Dit[] = (Array.isArray(x.seances) ? x.seances : []).filter((s: Dit) => s && s.sport !== "Repos" && typeof s.d === "string"), jours = [...new Set(l.map((s) => s.d as string))].sort();
-  if (jours.length < 3 || l.some((s) => !s.modele && s.deroule)) return null;
+  // Une fiche de renforcement répétée sur plusieurs semaines est déjà précise.
+  if (jours.length < 3 || l.some((s) => !s.modele && s.deroule) || l.every((s) => s.sport === "Musculation" || /^renfo/.test(s.modele ?? ""))) return null;
   const compte = new Map<string, number>();
   for (const s of l) compte.set(s.sport, (compte.get(s.sport) ?? 0) + 1);
   const velo = l.filter((s) => s.sport === "Vélo"), mots: [RegExp, string][] = [[/vo2|pma/i, "vo2"], [/seuil|ftp/i, "seuil"], [/tempo/i, "tempo"], [/c[ôo]tes?\b|bosses?|montées?|grimp/i, "montees"], [/\bforce/i, "force"], [/sprint|vitesse/i, "vitesse"], [/fartlek/i, "jeu"]];
@@ -187,7 +191,7 @@ Deno.serve(async (req) => {
     }
     dites = [...histoire.filter((m) => m.role === "user").map((m) => m.texte).reverse(), texte].join("\n");
     // Le catalogue des séances toutes faites, sans la natation si personne n'en parle.
-    const sportsVus = new Set(["Vélo", "Course", ...(/natation|nag(e|er)|piscine|triathlon/i.test(dites + systeme) ? ["Natation"] : []), ...(/muscu|renfo|gainage/i.test(dites + systeme) ? ["Musculation"] : [])]);
+    const sportsVus = new Set(["Vélo", "Course", ...(/natation|nag(e|er)|piscine|triathlon/i.test(dites + systeme) ? ["Natation"] : []), ...(/muscu|renfo|gainage/i.test(dites + systeme) || RENFORCER.test(dites) ? ["Musculation"] : [])]);
     const modeles = role === "suivi" ? "" : `\n\nCatalogue des séances (« modele ») :\n${catalogue(sportsVus, lu.niveau)}`;
     // La sortie dont on parle reste jointe pour les questions suivantes.
     const jointe = sortie ?? histoire.find((m) => m.sortie_id)?.sortie_id;
