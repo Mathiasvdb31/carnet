@@ -93,7 +93,7 @@ export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: str
   let montee = 0, renfos = 0, kMarche = a.marche ?? 0, affute = false, jourJ = false;
   // La semaine de la course : du facile, un court rappel d'allure, repos l'avant-veille, réveil la veille.
   const semaineCourse = (jours: string[], place: Map<string, number>, fixes: Seance[]) => {
-    const J = epreuve!.d, S = vise === "Natation" || vise === "Musculation" ? "Course" : vise, met = (d: string, modele: string, D: number | null) => {
+    const J = epreuve!.d, V = vise === "Natation" || vise === "Musculation" ? "Course" : vise, S = sports.includes(V) ? V : sports.find((s) => s === "Vélo" || s === "Course") ?? V, met = (d: string, modele: string, D: number | null) => {
       const p = place.get(d) ?? 0, ht = S === "Vélo" && c.ht;
       if (p >= 20 && d < J) sortie.push({ d, sport: S, ...construire(modele, { n, s: 0, D: D === null ? null : Math.min(D, p), ht, cible }), modele });
     };
@@ -103,7 +103,7 @@ export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: str
     for (const k of [0, 1, 4, 3, 5, 6]) {
       const d = plus(J, -k), avant = sortie.length;
       if (!jours.includes(d) || fixes.some((x) => x.d === d)) continue;
-      if (k === 0) sortie.push({ d, sport: S, titre: `Jour J : ${epreuve!.nom}`.slice(0, 110), detail: jourDeCourse(S, cible), blocs: null });
+      if (k === 0) sortie.push({ d, sport: V, titre: `Jour J : ${epreuve!.nom}`.slice(0, 110), detail: jourDeCourse(V, cible), blocs: null });
       else if (k === 1) { if (S === "Vélo" || !nouveau) met(d, S === "Vélo" ? "velo_reveil" : "course_reveil", n < 3 && budget < 120 ? 25 : null); }
       else if (k === 4 && n > 1 && !nouveau && !a.douleur && d >= frais && !durs.has(plus(d, -1)) && !durs.has(plus(d, 1))) met(d, S === "Vélo" ? "velo_sprint" : "course_fartlek", S === "Vélo" ? 50 : [30, 35, 40, 45][n - 1]), durs.add(d);
       else if (nouveau && S === "Course" ? k === 3 || k === 5 : k !== 6 || n > 2) { if (budget >= 25 && !(nouveau && sortie.some((x) => x.sport === "Course" && (x.d === plus(d, 1) || x.d === plus(d, -1))))) met(d, doux, Math.min(court, Math.max(25, cinq(budget)))); }
