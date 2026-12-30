@@ -183,12 +183,12 @@ async function ouvrir(r){const z=$('det'),velo=r.sport==='Vélo';z.replaceChildr
  const ser=regl('intervalles')!=='tours'&&seriesSures(a?.series,velo?F||ftp():null).length?seriesSures(a.series,velo?F||ftp():null):null;
  if(w)suite.append(el('h2','',`${dur(r.duree_s)} @ ${a.moy} W`));
  if(a&&r.sport!=='Natation'){const z=el('div'),met=co=>{const c=carteBref(r,a,ser,velo?F||ftp():null,co);z.replaceChildren(...(c?[c]:[]))};suite.append(z);if(r.deplus>=20&&a.v>=3)avecCotes().then(()=>met(cotes.l.filter(c=>c.sortie_id===r.id))).catch(()=>met([]));else met([])}
+ if(r.deplus>=20&&a?.v>=3){const z=el('div');suite.append(z);carteCotes(r,a).then(x=>z.replaceChildren(x)).catch(()=>{})}
  const p=lien.get(r.id),n=score(r);
  if(p){const c=el('div','card');c.append(el('h2','','Séance prévue'),cartePrevue(p,()=>ouvrirPrevue(p)));if(n){const x=el('div','anneau'),t=el('div');t.append(el('b','','Score de séance'),el('div','mut',n.t));x.append(anneau(n.n),t);c.append(x)}suite.append(c)}
  if(!vu)suite.append(carteNote(r));else if(r.note){const c=el('div','card');c.append(el('h2','','Sa note'),el('div','texte',r.note));suite.append(c)}
  if(err)suite.append(el('p','mut','Analyse indisponible hors ligne.'));
  if(ser)suite.append(carteSeries(ser,r,velo?F||ftp():null,p));
- if(r.deplus>=20&&a?.v>=3){const z=el('div');suite.append(z);carteCotes(r,a).then(x=>z.replaceChildren(x)).catch(()=>{})}
  const bloc=(t,...x)=>{const c=el('div','card');c.append(el('h2','',t),...x);suite.append(c)};
  bloc('Stats',chiffres([['Durée',dur(r.duree_s)],['Distance',r.km>0&&kms(r.km)],['Dénivelé',r.deplus&&enM(r.deplus)+UM()],['Charge',a?.tss],['Intensité',a?.if&&Math.round(a.if*100)+' % FTP'],['Travail',a?.kj&&a.kj+' kJ']]));
  if(w)bloc('Puissance',courbe(a,'w',{unite:'W',moy:a.moy,relief:true,titre:`Puissance : moyenne ${a.moy} W, maximum ${a.max} W`}),chiffres([['Moyenne',a.moy+' W'],['Maximum',a.max+' W'],['Normalisée',a.np&&a.np+' W'],['Variabilité',a.vi&&dec(a.vi,2)]]));
@@ -208,7 +208,7 @@ function carteNote(r){const c=el('div','card'),t=el('textarea'),m=el('div','mut'
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v25';let saisie=0,neuve=false;
+const VERSION='carnet-v26';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&!dictee&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;
