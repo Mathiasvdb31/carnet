@@ -7,7 +7,7 @@ import { demander, IaErreur, type Message } from "./ia.ts";
 import { aRevoir, donnees, estTest, lireAllure, LONGUE, type Lu, niveauDe, sansFractionne, type Seance, sortieDetail, verifierSeances } from "./contexte.ts";
 import { ACCENTS, planifier } from "./semaines.ts";
 import { aujourdhui, JOURS, lundiDe, numJour, plus } from "./dates.ts";
-import { catalogue, NIVEAUX, type Niveau } from "./seances.ts";
+import { allure, catalogue, NIVEAUX, type Niveau, seuilDe, tempsDit } from "./seances.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -226,10 +226,18 @@ Deno.serve(async (req) => {
         if (error) console.error("mémoire", error.message); else retenu = true;
       };
       // Niveau, FTP et allure au seuil donnés dans la conversation : gardés, et utilisés pour doser. Un chiffre jamais dit est ignoré.
-      let note = false;
-      const noter = async (x: Dit) => {
+      let note = false, allures = "";
+      const noter = async (x: Dit): Promise<string> => {
         const ftp = nombre(x.ftp, 50, 700), w = ftp && new RegExp(`(^|\\D)${Math.round(ftp)}(\\D|$)`).test(dites) ? Math.round(ftp) : null;
         const al = lireAllure(x.seuil_course), s = al && new RegExp(`(^|\\D)${Math.floor(al / 60)}\\D{1,3}${String(al % 60).padStart(2, "0")}(\\D|$)`).test(dites) ? al : null, niv = nombre(x.niveau, 1, 4);
+        const t5 = tempsDit(x.temps_5km, 5, texte), t10 = tempsDit(x.temps_10km, 10, texte), calc = s ? null : seuilDe(t5, t10);
+        let dit = "";
+        // Un temps sur 5 ou 10 km donne l'allure au seuil, donc les 5 zones. Seulement s'il vient d'être dit : un ajustement fait depuis ne doit pas être effacé.
+        if (calc && calc >= 150 && calc <= 540 && calc !== lu!.seuil && !note) {
+          const { error } = await sb.rpc("noter_allure", { p_user: athlete ?? user.id, p_seuil: calc, p_temps: true, p_t5: t5, p_t10: t10 });
+          if (error) console.error("allure", error.message);
+          else { retenu = true; lu!.seuil = calc; lu!.aNoter.seuil = null; dit = `\n\nAllure au seuil calculée : ${allure(calc)} par km. Endurance : ${allure(calc / 0.86)} à ${allure(calc / 0.735)}. Les 5 zones sont dans ${athlete ? "sa fiche, onglet Profil" : "Profil, « Mes allures de course »"}.`; }
+        }
         const nf = w && w !== lu!.ftp ? w : lu!.aNoter.ftp, ns = s && s !== lu!.seuil ? s : lu!.aNoter.seuil;
         if ((nf || ns) && !note) {
           const { error } = await sb.rpc("noter_seuils", { p_user: athlete ?? user.id, p_ftp: nf, p_seuil: ns });
@@ -240,10 +248,11 @@ Deno.serve(async (req) => {
         if (niv && Math.round(niv) !== lu!.niveau) {
           lu!.niveau = Math.round(niv) as Niveau; lu!.pourquoi = "dit par toi";
           await retenir([`Niveau : ${NIVEAUX[lu!.niveau - 1]}`]);
-        } else if (!niv && (w || s) && lu!.pourquoi !== "dit par le coach") {
+        } else if (!niv && (w || s || dit) && lu!.pourquoi !== "dit par le coach") {
           const y = niveauDe({ ftp: lu!.ftp, seuil: lu!.seuil, infos: { objectif: lu!.objectif, heures: lu!.heuresDites }, memoire: [], moyenne: lu!.moyenne });
           if (y.niveau > lu!.niveau) Object.assign(lu!, y);
         }
+        return dit;
       };
       for (let tour = 0; tour < 3 && !proposition; tour++) {
         // Quand un plan est attendu, le texte n'est montré qu'une fois contrôlé.
@@ -286,9 +295,10 @@ Deno.serve(async (req) => {
             const x = JSON.parse(memo.arguments);
             await retenir(x.faits);
             if (a === memo) {
+              allures += await noter(x);
               if (athlete && ecritUnPlan(texte, String(x.reponse))) throw new Error("les séances doivent être proposées avec preparer_semaines ou proposer_plan, pas écrites dans la réponse");
               if (!reponse.trim() && typeof x.reponse === "string") ajouter(x.reponse.slice(0, 6000));
-              if (reponse.trim()) break;
+              if (reponse.trim()) { if (allures) ajouter(allures); break; }
               throw new Error("il manque « reponse »");
             }
           }
@@ -310,14 +320,14 @@ Deno.serve(async (req) => {
             // Des semaines complètes : tout est construit par le code, l'IA n'a donné que le cadre.
             const k = cadre(x, texte);
             k.sansFractionne = [...new Set([...k.sansFractionne, ...sansFractionne(dites)])];
-            await noter(x);
+            const dit = await noter(x);
             const plan = planifier(k, lu!);
             proposition = verifierSeances({ seances: plan.seances }, false, lu!);
             if (athlete) await retenir(x.faits);
-            reponse = ""; ajouter(plan.texte);
+            reponse = ""; ajouter(plan.texte + dit);
             break;
           }
-          await noter(x);
+          allures += await noter(x);
           // Un changement ne cite que les jours qui bougent : le reste de la proposition en attente est gardé.
           const oter = liste(x.retirer).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d)), attente = x.nouveau_depart === true ? [] : (lu!.proposition ?? []).filter((s) => s.d >= aujourdhui() && !oter.includes(s.d) && !(estTest(s) && /pas .{0,30}test|sans .{0,12}test/i.test(texte)));
           if (oter.length && !lu!.proposition) x.seances = [...(Array.isArray(x.seances) ? x.seances : []), ...oter.filter((d) => !x.seances?.some((s: Dit) => s.d === d)).map((d) => ({ d, sport: "Repos", titre: "Repos", duree_min: 0 }))];
@@ -339,6 +349,7 @@ Deno.serve(async (req) => {
           if (athlete) await retenir(x.faits);
           // L'explication arrive avec la proposition : pas besoin d'une deuxième demande.
           if (!reponse.trim() && typeof x.explication === "string") ajouter(x.explication.slice(0, 2000));
+          if (allures) ajouter(allures);
         } catch (e) {
           console.error("refusé", tour, a.nom, (e as Error).message);
           messages.push(

@@ -83,6 +83,8 @@ Préparer des séances
 - Commence demain au plus tôt, sauf si le coach parle d'aujourd'hui. Respecte les disponibilités du calendrier ; si le coach demande lui-même un jour ou une durée hors disponibilités, propose quand même et préviens-le. Pas de séance « Repos », sauf pour vider un jour déjà prévu. Après une blessure ou une douleur récente : ni côtes, ni sauts, ni intensité sur la partie touchée sans l'accord du coach.
 - « HT » veut dire home trainer. La dictée l'écrit souvent « acheter », « acheté » ou « achète » : « une séance acheter » est une séance HT, donc à vélo, avec « ht » vrai. Le fichier pour Zwift, ROUVY ou MyWhoosh est dans la fiche de la séance (Calendrier) : c'est l'entraînement qui est importé, la route se choisit dans l'appli.
 - Quand le coach donne une FTP ou une allure au seuil, mets-la dans « ftp » ou « seuil_course » : elle vaut un test, ne demande pas de test. FTP INCONNUE et du vélo en zone 3 ou plus : propose une seule séance titrée « Test FTP HT » (son contenu s'ajoute tout seul), note dans « faits » ce que le coach veut ensuite, et dis-lui qu'il peut aussi te donner la FTP. S'il refuse le test, fais ce qu'il demande.
+- Un temps sur 5 ou 10 km : mets-le dans « temps_5km » ou « temps_10km ». Carnet en calcule l'allure au seuil et les 5 zones de course, et l'écrit lui-même : ne calcule rien. Allure au seuil INCONNUE et de la course à pied : propose quand même les séances, et demande en une phrase un temps sur 5 ou 10 km.
+- Séances trouvées trop dures ou trop faciles : la dose suit déjà les retours. Pour bouger les allures elles-mêmes, le coach a les touches « Plus lent » et « Plus vite » dans la fiche de l'athlète.
 - Quand un résultat de test vient d'arriver dans les retours, dis-le, et reprends ce qui était noté pour « après le test ».
 
 Retenir
@@ -144,7 +146,11 @@ const reperes = {
   niveau: { type: "integer", enum: [1, 2, 3, 4], description: "Seulement si c'est dit : 1 débutant, 2 régulier, 3 entraîné, fort, 4 haut niveau, très fort" },
   ftp: { type: "number", description: "FTP en watts, seulement si elle vient d'être donnée" },
   seuil_course: { type: "string", description: "Allure au seuil par km, seulement si elle vient d'être donnée, par exemple « 3:45 »" },
+  temps_5km: { type: "string", description: "Temps sur 5 km, s'il vient d'être donné : « 22:30 »" },
+  temps_10km: { type: "string", description: "Temps sur 10 km, pareil" },
 };
+
+const { niveau: _niveau, ...seuils } = reperes;
 
 const preparer = (coach: boolean): Outil => ({
   name: "preparer_semaines",
@@ -202,7 +208,7 @@ const retenir = (coach: boolean): Outil => ({
     type: "object",
     properties: {
       reponse: { type: "string", description: "Ta réponse complète, avec ta question suivante s'il y en a une" },
-      faits,
+      faits, ...seuils,
     },
     required: ["reponse", "faits"],
   },

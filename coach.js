@@ -30,7 +30,7 @@ $('if').onsubmit=async e=>{e.preventDefault();const b=$('if-go'),mdp=$('i-pw').v
 
 // ---- Liste des athlètes ----
 const complet=a=>[a.prenom,a.nom].filter(Boolean).join(' ');
-function viderCoach(){$('nav-ath').hidden=true;$('ath-l').replaceChildren();$('ath-lien').replaceChildren();$('nav-neuf').hidden=true;['bord','ana','pro-infos','pro-nolio','pro-compte','accueil','retours'].forEach(i=>{$(i).replaceChildren();$(i).cle=null})}
+function viderCoach(){$('nav-ath').hidden=true;$('ath-l').replaceChildren();$('ath-lien').replaceChildren();$('nav-neuf').hidden=true;['bord','ana','pro-infos','pro-nolio','pro-compte','accueil','retours','avis','pro-allures'].forEach(i=>{$(i).replaceChildren();$(i).cle=null})}
 async function chargerAthletes(){const z=$('ath-l');if(!z.childNodes.length)z.append(el('p','mut','Chargement…'));const{data,error}=await sb.rpc('mes_athletes');
  if(error){z.replaceChildren(el('p','mut','Liste indisponible. Vérifie ta connexion.'));return}
  if(!data.length){z.replaceChildren(el('div','card mut','Personne pour le moment. Touche « Inviter un athlète » et envoie le lien : dès que la personne crée son compte, elle apparaît ici.'));return}
@@ -54,26 +54,25 @@ $('inviter').onclick=()=>creerLien($('ath-lien'));
 function dessinerCoach(){const f=D.fiche;$('accueil').hidden=!!vu;$('barre-moi').hidden=!!vu;$('barre-ath').hidden=!vu;$('ath-n').textContent=vu?complet(vu):'';if(!vu)$('nav-ath').hidden=!f?.est_coach;
  const[,q,a,o]=$('puces').children;q.hidden=!f||!(vu||f.coach_id);a.hidden=!!vu;o.textContent=vu?'Profil':'Objectifs';$('prevoir').hidden=!f||suivi();$('prep').hidden=!f||!vu;$('prep').lastChild.textContent='Préparer ses séances avec l\'IA';$('prevoir').lastChild.textContent=vu?'Prévoir une séance pour '+vu.prenom:'Prévoir une séance';
  $('add-fit').hidden=!!D.sync;$('add-t').textContent=D.sync?'Tes sorties Garmin arrivent seules. Ajoute ici ce qui n\'est pas sur Garmin.':'Ajoute ta sortie avec son fichier, ou à la main plus bas.';
- dessinerDispos();dessinerRetours();if(!f)return;const obj=$('s-obj');
- if(vu){obj.replaceChildren();const b=el('div');obj.append(b);tableauDeBord(b);formInfos(obj,true);return}
+ dessinerDispos();dessinerAvis();dessinerRetours();if(!f)return;const obj=$('s-obj');
+ if(vu){obj.replaceChildren();const b=el('div');obj.append(b);tableauDeBord(b);const a=dessinerCoach.a||=el('div');allures(a);obj.append(a);formInfos(obj,true);return}
  if(!f.contenu?.objectifs){obj.append(el('h1','','Objectifs'),el('div','card texte',f.infos?.objectif||'Pas encore d\'objectif. Dis-le au chat ou écris-le dans ton profil.'),bouton('alt','Modifier mon profil',()=>pageAna('infos',null,()=>show(dernierCal='obj'))))}
  else if(f.infos?.objectif)obj.append(carte('En plus',el('div','texte',f.infos.objectif)));
- formInfos($('pro-infos'));carteNolio();carteCompte();demarrage();dessinerReglages()}
+ allures($('pro-allures'));formInfos($('pro-infos'));carteNolio();carteCompte();demarrage();dessinerReglages()}
 // Une carte n'est refaite que si ses données ont changé : ce qui est en train d'être écrit reste.
 const change=(z,...k)=>{const c=JSON.stringify(k);if(z.cle===c&&z.childNodes.length)return false;z.cle=c;z.replaceChildren();return true};
 
-function formInfos(z,athlete){const f=D.fiche,i=f.infos||{},qui=vu?.id||user.id;if(!athlete&&!change(z,f.infos,f.ftp,f.memoire))return;
- if(athlete&&formInfos.garde?.qui===qui&&formInfos.garde.k===JSON.stringify([i,f.ftp,D.suivi])){z.append(...formInfos.garde.n);return}
+function formInfos(z,athlete){const f=D.fiche,i=f.infos||{},qui=vu?.id||user.id;if(!athlete&&!change(z,{...i,seuil_course:0,seuil_le:0,temps_5:0,temps_10:0},f.ftp,f.memoire))return;
+ const cle=JSON.stringify([{...i,seuil_course:0,seuil_le:0,temps_5:0,temps_10:0},f.ftp,D.suivi]);if(athlete&&formInfos.garde?.qui===qui&&formInfos.garde.k===cle){z.append(...formInfos.garde.n);return}
  const c=el('form','card'),m=el('div','mut'),champ=(t,v,o={})=>{const l=el('label','',t),x=el(o.long?'textarea':'input');if(o.long)x.rows=2;x.maxLength=o.max||1000;if(o.type)x.type=o.type;x.value=v??'';if(o.num)x.inputMode='numeric';if(o.ex)x.placeholder=o.ex;l.append(x);c.append(l);return x},choix=(t,v,o)=>{const l=el('label','',t),x=el('select');for(const[k,n]of o){const q=el('option','',n);q.value=k;x.append(q)}x.value=v||'';l.append(x);c.append(l);return x};m.setAttribute('role','status');
  c.append(el('h2','',athlete?'Son profil':'À propos de moi'));
- const F=champ('FTP vélo (W)',f.ftp,{num:1,max:3}),A=champ('Allure au seuil en course (min/km)',i.seuil_course?Math.floor(i.seuil_course/60)+':'+String(i.seuil_course%60).padStart(2,'0'):'',{max:7,ex:'4:15, l\'allure tenue une heure'}),O=champ('Objectif',i.objectif,{long:1,ex:'Marathon en avril, finir un gran fondo…'}),C=champ('Date de la course préparée',i.course_le,{type:'date'}),H=champ('Temps disponible par semaine',i.heures,{max:60,ex:'6 h, surtout le week-end'}),P=choix(athlete?'Du sport avant Carnet ?':'As-tu déjà fait du sport ?',i.passe,[['','Pas répondu'],['jamais','Presque jamais'],['avant','Oui, mais j\'ai arrêté depuis un moment'],['regulier','Oui, régulièrement'],['competition','Oui, en compétition']]),E=champ('Expérience et niveau',i.experience,{long:1}),B=champ('Contraintes, blessures',i.contraintes,{long:1}),b=el('button','go','Enregistrer');c.append(b,m);
+ const F=champ('FTP vélo (W)',f.ftp,{num:1,max:3}),O=champ('Objectif',i.objectif,{long:1,ex:'Marathon en avril, finir un gran fondo…'}),C=champ('Date de la course préparée',i.course_le,{type:'date'}),H=champ('Temps disponible par semaine',i.heures,{max:60,ex:'6 h, surtout le week-end'}),P=choix(athlete?'Du sport avant Carnet ?':'As-tu déjà fait du sport ?',i.passe,[['','Pas répondu'],['jamais','Presque jamais'],['avant','Oui, mais j\'ai arrêté depuis un moment'],['regulier','Oui, régulièrement'],['competition','Oui, en compétition']]),E=champ('Expérience et niveau',i.experience,{long:1}),B=champ('Contraintes, blessures',i.contraintes,{long:1}),b=el('button','go','Enregistrer');c.append(b,m);
  c.onsubmit=async e=>{e.preventDefault();const w=F.value.trim()?Math.round(Number(F.value.replace(',','.'))):null;if(w!==null&&!(w>=50&&w<=700)){m.textContent='La FTP doit être entre 50 et 700 W. Laisse vide si tu ne la connais pas.';return}
-  const q=A.value.trim(),k=/^(\d)\s*[:'’h., ]\s*(\d\d)\D*$/.exec(q),sc=k?k[1]*60+ +k[2]:null;if(q&&!(k&&k[2]<60&&sc>=150&&sc<=540)){m.textContent='Écris l\'allure comme 4:15, entre 2:30 et 9:00 par km. Laisse vide si tu ne la connais pas.';return}
-  b.disabled=true;const{error}=await sb.rpc('enregistrer_profil',{p_user:qui,p_ftp:w,p_infos:{seuil_course:sc,objectif:O.value,heures:H.value,experience:E.value,contraintes:B.value,passe:P.value||null,course_le:C.value||null}});b.disabled=false;m.textContent=error?'Pas enregistré. Réessaie.':'Enregistré.';if(!error){if(!athlete)z.cle=JSON.stringify([null]);await refresh();const n=z.querySelector('form [role=status]');if(n)n.textContent='Enregistré.'}};
+  b.disabled=true;const{error}=await sb.rpc('enregistrer_profil',{p_user:qui,p_ftp:w,p_infos:{objectif:O.value,heures:H.value,experience:E.value,contraintes:B.value,passe:P.value||null,course_le:C.value||null}});b.disabled=false;m.textContent=error?'Pas enregistré. Réessaie.':'Enregistré.';if(!error){if(!athlete)z.cle=JSON.stringify([null]);await refresh();const n=z.querySelector('form [role=status]');if(n)n.textContent='Enregistré.'}};
  const n=[c];
  const retenus=(titre,l,oublier,...x)=>l?.length&&n.push(carte(titre,...x,...l.map(t=>{const d=el('div','retenu'),b=el('button');b.type='button';b.setAttribute('aria-label','Oublier : '+t);b.append(icone('fermer'));b.onclick=async()=>{b.disabled=true;const{error}=await oublier(t);if(error)b.disabled=false;else refresh()};d.append(el('span','',t),b);return d})));
  if(athlete){retenus('Ce que l\'IA a retenu',D.suivi?.memoire,t=>sb.rpc('oublier_athlete',{p:qui,p_fait:t}),el('div','mut','Ce que tu lui as dit sur '+vu.prenom+'. Toi seul le vois.'));const x=el('div'),r=bouton('alt','Retirer de mes athlètes');confirmer(r,'Confirmer : retirer de mes athlètes',async()=>{const{error}=await sb.rpc('retirer_athlete',{p:qui});if(error){r.textContent='Échec, réessaie';return}fermerAthlete();show('ath');chargerAthletes()});
-  const q=vu;n.push(carte('Son compte',el('div','mut','Mot de passe oublié ? Envoie un lien pour en choisir un nouveau.'),bouton('alt','Lien de nouveau mot de passe',()=>creerLien(x,q)),x,r));formInfos.garde={qui,k:JSON.stringify([i,f.ftp,D.suivi]),n}}
+  const q=vu;n.push(carte('Son compte',el('div','mut','Mot de passe oublié ? Envoie un lien pour en choisir un nouveau.'),bouton('alt','Lien de nouveau mot de passe',()=>creerLien(x,q)),x,r));formInfos.garde={qui,k:cle,n}}
  z.append(...n)}
 
 const ilya=t=>{const m=Math.round((Date.now()-new Date(t))/6e4);return m<1?'à l\'instant':m<60?`il y a ${m} min`:m<1440?`il y a ${Math.round(m/60)} h`:`il y a ${Math.round(m/1440)} j`};
@@ -124,7 +123,7 @@ function dessinerDispos(){const z=$('s-dispo'),f=D.fiche,l0=lundi(auj()),jours=A
 const neufs=new Set(),maj1=t=>t[0].toUpperCase()+t.slice(1);
 function ligneRetour(r){const d=el('span','retour'),t=el('div','l1');t.append(el('b','',midi(r.d).toLocaleDateString('fr-BE',{weekday:'short',day:'numeric',month:'short'})),el('i',['trop dur','douleur','pas faite'].includes(r.ressenti)?'fort':'',maj1(r.ressenti)));d.append(t,el('div','',r.texte));return d}
 function dessinerRetours(){const z=$('retours');if(!vu){z.replaceChildren();z.cle=null;return}D.retours.forEach(r=>r.lu_le||neufs.add(r.id));if(D.retours.some(r=>!r.lu_le)){D.retours.forEach(r=>r.lu_le??=new Date().toISOString());sb.rpc('retours_lus',{p:vu.id}).then(()=>{})}
- const recents=D.retours.filter(r=>neufs.has(r.id)||r.d>=plusJ(auj(),-14)),tout_=dessinerRetours.tout===vu.id,l=tout_?recents:recents.filter((r,i)=>neufs.has(r.id)||i<3);z.replaceChildren();if(!l.length)return;
+ const recents=D.retours.filter(r=>neufs.has(r.id)||r.d>=plusJ(auj(),-14)),tout_=dessinerRetours.tout===vu.id,l=tout_?recents:recents.filter((r,i)=>neufs.has(r.id)||i<3);z.replaceChildren();const ca=conseilAllure();if(ca)z.append(ca);if(!l.length)return;
  const c=carte('Ses retours',...l.map(r=>{const x=ligneRetour(r);if(neufs.has(r.id))x.querySelector('.l1').append(el('i','neuf','Nouveau'));return x}));if(l.length<recents.length)c.append(bouton('alt',`Voir les ${recents.length} retours`,()=>{dessinerRetours.tout=vu.id;dessinerRetours()}));z.append(c)}
 
 // ---- Ajouter une sortie avec un fichier ----

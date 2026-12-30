@@ -257,7 +257,8 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   const reg = regl.data?.reglages ?? {};
   if (typeof reg.consignes === "string" && reg.consignes.trim()) l.push("\nConsignes données par la personne qui te parle, à suivre tant qu'elles ne contredisent pas tes règles : " + coupe(reg.consignes, 600));
   if (reg.unites === "imperial") l.push("Donne-lui les distances en miles et les dénivelés en pieds.");
-  if (seuil) l.push(`Allure au seuil en course : ${allure(seuil)} par km. Repères : ${reperesCourse(seuil)}.`);
+  if (seuil) l.push(`Allure au seuil en course : ${allure(seuil)} par km. Les 5 zones de course : ${reperesCourse(seuil)}.`);
+  else if (athlete) l.push("Allure au seuil en course : INCONNUE.");
   const i = infos;
   const dit = [["Objectif", i.objectif], ["Temps disponible", i.heures], ["Expérience", i.experience], ["Sport avant Carnet", ({ jamais: "presque jamais", avant: "oui, mais arrêté depuis un moment", regulier: "oui, régulièrement", competition: "oui, en compétition" } as Record<string, string>)[String(i.passe)]], ["Contraintes et blessures", i.contraintes]].filter(([, v]) => v).map(([k, v]) => `- ${k} : ${coupe(String(v), 400)}`);
   // Les faits les plus récents d'abord, dans la place disponible.
@@ -296,8 +297,8 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   const { niveau, pourquoi } = niveauDe({ ftp: f, seuil, infos, memoire, moyenne: quatre });
   if (!estSuivi) l.splice(1, 0, `Niveau pour doser les séances : ${niveau} sur 4, « ${NIVEAUX[niveau - 1]} »${pourquoi ? ` (${pourquoi})` : " (supposé, faute d'indices)"}`);
   // Progression : les semaines déjà faites avec une séance dure, corrigées par le dernier ressenti.
-  const faites = new Set((prevues.data as Seance[]).filter((s) => s.d < lundi0 && estDure(s)).map((s) => lundiDe(s.d))).size, avis = (retours.data as { d: string; ressenti: string }[]).find((r) => r.d >= plus(auj, -12) && /trop|fatigue/.test(r.ressenti))?.ressenti;
-  const pas = avis === "trop facile" ? 2 : avis ? 0 : Math.min(2, faites), aVenir = (prevues.data as Seance[]).filter((s) => s.d >= plus(auj, -2)), attend = props.data?.[0];
+  const faites = new Set((prevues.data as Seance[]).filter((s) => s.d < lundi0 && estDure(s)).map((s) => lundiDe(s.d))).size, avis = (retours.data as { d: string; ressenti: string }[]).find((r) => r.d >= plus(auj, -12) && /facile|bien|dur|fatigue/.test(r.ressenti))?.ressenti;
+  const pas = avis === "trop facile" ? 2 : /trop dur|fatigue/.test(avis ?? "") ? 0 : Math.min(2, faites), aVenir = (prevues.data as Seance[]).filter((s) => s.d >= plus(auj, -2)), attend = props.data?.[0];
   const objectif = [infos.objectif, ...memoire.filter((x) => /objectif|vise|marathon|course|cyclo|triathlon/i.test(x)), ...(c.objectifs ? [JSON.stringify(c.objectifs).slice(0, 2000)] : [])].filter(Boolean).join(" ; ");
   const course = epreuveDe(infos, memoire, auj);
   if (course) { const s = Math.round((Date.parse(lundiDe(course.d)) - Date.parse(lundiDe(auj))) / 6048e5); l.splice(2, 0, `Course préparée : ${course.nom}, ${course.vague ? "vers le" : "le"} ${enClair(course.d)} ${course.d.slice(0, 4)}, dans ${s < 1 ? "moins d'une semaine" : s + " semaine" + (s > 1 ? "s" : "")}.`); }

@@ -238,4 +238,21 @@ export function construire(code: string, v: Voulu): Faite {
 
 // Repères d'allure en course, à partir de l'allure au seuil (secondes par km).
 export const allure = (s: number) => `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
-export const reperesCourse = (T: number) => `endurance ${allure(T * 1.2)} à ${allure(T * 1.35)}, tempo ${allure(T * 1.07)} à ${allure(T * 1.14)}, seuil ${allure(T)}, VO2max ${allure(T * 0.92)}, 200 m rapides ${allure(T * 0.855)} par km`;
+export const reperesCourse = (T: number) => `zone 1 récupération plus lent que ${allure(T / 0.735)}, zone 2 endurance ${allure(T / 0.86)} à ${allure(T / 0.735)}, zone 3 tempo ${allure(T / 0.96)} à ${allure(T / 0.86)}, zone 4 seuil ${allure(T / 1.035)} à ${allure(T / 0.96)}, zone 5 VO2max plus vite que ${allure(T / 1.035)} (séries de 3 à 4 min vers ${allure(T * 0.92)}, 200 m rapides vers ${allure(T * 0.855)}), par km`;
+// Allure au seuil d'après un temps sur 5 ou 10 km : l'allure tenue environ une heure (loi de Riegel). Même calcul que dans zones.js.
+const seuilSur = (km: number, t: number) => 3600 / (km * (3600 / t) ** (1 / 1.06));
+export const seuilDe = (t5: number | null, t10: number | null): number | null => { const a = t5 && seuilSur(5, t5), b = t10 && seuilSur(10, t10); return a && b ? Math.round((a + 2 * b) / 3) : Math.round(a || b || 0) || null; };
+// « 22:30 », « 22 min 30 », « 22 », « 1h02 », « 1:02:10 » : en secondes.
+export function lireTemps(t: unknown): number | null {
+  const s = String(t ?? ""), n = (s.match(/\d+/g) ?? []).map(Number);
+  if (!n.length || n.length > 3 || n.slice(1).some((x) => x > 59)) return null;
+  if (n.length === 3) return n[0] * 3600 + n[1] * 60 + n[2];
+  return n.length === 2 && (/h/i.test(s) || n[0] < 4) ? n[0] * 3600 + n[1] * 60 : n[0] * 60 + (n[1] ?? 0);
+}
+// Le temps que l'IA a compris, s'il a vraiment été écrit et s'il est plausible sur cette distance.
+export function tempsDit(t: unknown, km: 5 | 10, dites: string): number | null {
+  const s = lireTemps(t), [min, max] = km === 5 ? [720, 3000] : [1560, 6000];
+  if (!s || s < min || s > max || !new RegExp(`(^|\\D)${km}(?:[.,]0)? ?(?:km|k\\b|kil|000)|${km === 5 ? "cinq" : "dix"} k`, "i").test(dites)) return null;
+  const l = dites.match(/\d+\s*:\s*\d+\s*:\s*\d+|\d+\s*h(?:eures?)?\s*\d*|\d+\s*(?::|['’′]|min(?:utes?)?|mn)\s*(?:et\s*)?\d*|\d+/gi) ?? [];
+  return l.some((x) => lireTemps(x) === s) ? s : null;
+}
