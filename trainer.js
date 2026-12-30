@@ -25,7 +25,8 @@ function zwo(p){const test=estTest(p),b=[];for(const x of p.blocs){const s=Math.
  return `<?xml version="1.0" encoding="UTF-8"?>\n<workout_file>\n  <author>Carnet</author>\n  <name>${xml(p.d.slice(8)+'/'+p.d.slice(5,7)+' '+p.titre)}</name>\n  <description>${xml(p.detail||p.titre).slice(0,1500).replace(/&[a-z]*$/,'')}</description>\n  <sportType>bike</sportType>\n  <tags/>\n  <workout>\n${corps.join('\n')}\n  </workout>\n</workout_file>\n`}
 const nomZwo=p=>(p.d+' '+simple(p.titre).normalize('NFD').replace(/[/:]/g,'-').replace(/[^A-Za-z0-9 -]+/g,'').replace(/ {2,}/g,' ').trim()).slice(0,70).trim()+'.zwo';
 
-async function donnerZwo(p){const f=new File([zwo(p)],nomZwo(p),{type:'application/octet-stream'});
+const donnerZwo=p=>donner(new File([zwo(p)],nomZwo(p),{type:'application/octet-stream'}));
+async function donner(f){
  // Téléphone : la feuille de partage (AirDrop, mail, Fichiers…). Ordinateur : un téléchargement.
  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]}))try{await navigator.share({files:[f]});return''}catch(e){if(e.name==='AbortError')return''}
  const a=el('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);return`Fichier « ${f.name} » téléchargé.`}

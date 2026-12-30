@@ -95,7 +95,7 @@ function constats(r: any, a: any, ftp: number | null, series: any[], co: Cote[],
   for (const s of series) {
     const c = s.chute, w = ftp ? ` à ${Math.round(s.w / ftp * 100)} % de FTP` : "";
     l.push(`Série ${s.n} × ${court(s.s)}${w} : ${c >= 3 ? "la fin est plus forte que le début, il restait de la marge" : c >= -3 ? "très bien tenue du premier au dernier effort" : c >= -7 ? "petite baisse à la fin, normale quand la séance est bien dosée" : "grosse baisse à la fin, départ trop rapide ou cible trop haute ce jour-là"}.`);
-    if (c >= -3) bien.push("série tenue jusqu'au bout"); else if (c < -7) mieux.push("partir 3 à 5 % moins fort sur les deux premiers efforts pour tenir le dernier");
+    if (c >= -7) bien.push(c >= -3 ? "série tenue jusqu'au bout" : "série menée jusqu'au bout à la bonne intensité"); else if (c < -7) mieux.push("partir 3 à 5 % moins fort sur les deux premiers efforts pour tenir le dernier");
     if (s.ecart > 6 && c >= -7) mieux.push("rendre les efforts plus réguliers entre eux");
   }
   const m = co.filter((x) => x.w && x.s >= 90).sort((x, y) => x.k - y.k), longues = m.filter((x) => x.s >= 300 && x.w1 && x.w2);
@@ -168,7 +168,7 @@ export async function sortieDetail(sb: SupabaseClient, id: string, athlete: stri
   const PENTES = ["descente", "plat", "2 à 5 %", "5 à 8 %", "plus de 8 %"];
   if (a?.puissance && a.pentes?.length === 20 && co?.length) l.push("Selon la pente : " + PENTES.map((q, i) => a.pentes[4 * i] >= 120 ? `${q} ${a.pentes[4 * i + 1]} W${a.pentes[4 * i + 3] ? ` à ${velo ? a.pentes[4 * i + 3] + " tr/min" : a.pentes[4 * i + 3] * 2 + " pas/min"}` : ""}` : "").filter(Boolean).join(", "));
   if (a?.blocs && !series.length) {
-    const b = [], pas = Math.max(1, Math.ceil(a.blocs.length / 2 / 40));
+    const b: string[] = [], pas = Math.max(1, Math.ceil(a.blocs.length / 2 / 40));
     for (let i = 0; i < a.blocs.length; i += 2 * pas) { let t = 0, w = 0; for (let j = i; j < Math.min(a.blocs.length, i + 2 * pas); j += 2) t += a.blocs[j], w += a.blocs[j] * a.blocs[j + 1]; b.push(`${t}s@${a.puissance ? Math.round(w / t) + "W" : virgule(w / t / 10) + "km/h"}`); }
     l.push("Déroulé résumé : " + b.join(" "));
   }
