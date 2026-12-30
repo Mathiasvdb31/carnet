@@ -184,7 +184,7 @@ async function ouvrir(r){const z=$('det'),velo=r.sport==='Vélo';z.replaceChildr
  if(p){const c=el('div','card');c.append(el('h2','','Séance prévue'),cartePrevue(p,()=>ouvrirPrevue(p)));if(n){const x=el('div','anneau'),t=el('div');t.append(el('b','','Score de séance'),el('div','mut',n.t));x.append(anneau(n.n),t);c.append(x)}suite.append(c)}
  if(!vu)suite.append(carteNote(r));else if(r.note){const c=el('div','card');c.append(el('h2','','Sa note'),el('div','texte',r.note));suite.append(c)}
  if(err)suite.append(el('p','mut','Analyse indisponible hors ligne.'));
- if(a?.series?.length&&regl('intervalles')!=='tours')suite.append(carteSeries(a.series,r,velo?F||ftp():null,p));
+ if(ser)suite.append(carteSeries(ser,r,velo?F||ftp():null,p));
  if(r.deplus>=20&&a?.v>=3){const z=el('div');suite.append(z);carteCotes(r,a).then(x=>z.replaceChildren(x)).catch(()=>{})}
  if(w){const l=lecture(a);if(l.length){const c=el('div','card'),u=el('ul');c.append(el('h2','','En bref'));l.forEach(x=>u.append(el('li','',x)));c.append(u);suite.append(c)}}
  const bloc=(t,...x)=>{const c=el('div','card');c.append(el('h2','',t),...x);suite.append(c)};
@@ -195,7 +195,7 @@ async function ouvrir(r){const z=$('det'),velo=r.sport==='Vélo';z.replaceChildr
  if(velo&&w&&a.pentes)suite.append(tablePentes(a.pentes,'Selon la pente'));if(velo&&w){const x=carteFatigue(a);if(x)suite.append(x)}
  if(a?.courbe?.cad)bloc('Cadence',(()=>{if(r.sport!=='Course')return courbe(a,'cad',{unite:'tr/min',titre:'Cadence'});return courbe({...a,courbe:{...a.courbe,cad:a.courbe.cad.map(x=>x*2)}},'cad',{unite:'pas/min',titre:'Cadence'})})(),chiffres([['Moyenne',a.cad&&(r.sport==='Course'?a.cad*2+' pas/min':a.cad+' tr/min')]]));
  if(a?.courbe?.v)bloc('Vitesse',courbe(a,'v',{unite:UK().trim()+'/h',relief:!w,titre:'Vitesse'}),chiffres([['Moyenne',r.km>0&&dec(enKm(r.km)/r.duree_s*3600)+UK()+'/h'],['Maximum',a.vmax&&dec(enKm(a.vmax))+UK()+'/h']]));
- const ser=regl('intervalles')!=='tours'&&a?.series?.length?a.series:null,ef=w&&F&&!ser&&regl('intervalles')!=='tours'?efforts(a.blocs,F):[];if(ser);else if(ef.length)suite.append(carteEfforts(ef,F));else if(a?.tours?.length>1){const W=a.tours.some(x=>x.w),course=r.sport==='Course',t=table(['Tour','Durée',UK().trim(),...(course?['Allure']:[]),...(W?['Watts']:[]),...(W&&!course?['Norm.']:[])],a.tours.map((x,i)=>[i+1,chrono(x.s),dec(enKm(x.km),2),...(course?[x.km>.02?allure(x.s,x.km).split(' ')[0]:'–']:[]),...(W?[x.w??'–']:[]),...(W&&!course?[x.np??'–']:[])]));t.prepend(el('h2','','Tours'));suite.append(t)}
+ const ser=regl('intervalles')!=='tours'&&seriesSures(a?.series,velo?F||ftp():null).length?seriesSures(a.series,velo?F||ftp():null):null,ef=w&&F&&!ser&&regl('intervalles')!=='tours'?efforts(a.blocs,F):[];if(ser);else if(ef.length)suite.append(carteEfforts(ef,F));else if(a?.tours?.length>1){const W=a.tours.some(x=>x.w),course=r.sport==='Course',t=table(['Tour','Durée',UK().trim(),...(course?['Allure']:[]),...(W?['Watts']:[]),...(W&&!course?['Norm.']:[])],a.tours.map((x,i)=>[i+1,chrono(x.s),dec(enKm(x.km),2),...(course?[x.km>.02?allure(x.s,x.km).split(' ')[0]:'–']:[]),...(W?[x.w??'–']:[]),...(W&&!course?[x.np??'–']:[])]));t.prepend(el('h2','','Tours'));suite.append(t)}
  if(!a&&!err&&r.source==='garmin')suite.append(el('p','mut',r.detail_etat==='attente'?"L'analyse détaillée arrive à une prochaine actualisation.":'Pas de fichier détaillé pour cette sortie.'));
  if(r.source!=='garmin'&&!vu){const b=el('button','alt','Supprimer cette sortie');b.type='button';confirmer(b,'Confirmer la suppression',async()=>{const{error}=await sb.from('sorties').delete().eq('id',r.id);if(error){b.textContent='Échec, réessaie';return}show(avant);refresh()});suite.append(b)}}
 
@@ -213,7 +213,7 @@ function lecture(a){const l=[];
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v17';let saisie=0,neuve=false;
+const VERSION='carnet-v18';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&!dictee&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;

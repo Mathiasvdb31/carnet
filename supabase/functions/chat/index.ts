@@ -6,7 +6,7 @@ import { COACH, outils, PERSONNE, RESSENTIS, type Role, SUIVI } from "./consigne
 import { demander, IaErreur, type Message } from "./ia.ts";
 import { aRevoir, donnees, estTest, lireAllure, LONGUE, type Lu, niveauDe, sansFractionne, type Seance, sortieDetail, verifierSeances } from "./contexte.ts";
 import { ACCENTS, planifier } from "./semaines.ts";
-import { aujourdhui, JOURS, numJour, plus } from "./dates.ts";
+import { aujourdhui, JOURS, lundiDe, numJour, plus } from "./dates.ts";
 import { catalogue, NIVEAUX, type Niveau } from "./seances.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
@@ -53,11 +53,36 @@ type Dit = any;
 const jour = (t: unknown) => JOURS.findIndex((j) => typeof t === "string" && t.trim().toLowerCase().startsWith(j));
 const liste = (x: unknown) => (Array.isArray(x) ? x : []).filter((v): v is string => typeof v === "string");
 const nombre = (x: unknown, min: number, max: number) => { const n = Number(x); return Number.isFinite(n) && n >= min && n <= max ? n : null; };
+// Suivi par un coach : la personne parle d'elle (ressenti, douleur, fatigue, empêchement, demande). Ça doit arriver au coach, même si l'IA l'oublie.
+function pourLeCoach(t: string): { ressenti: string; d: string } | null {
+  if (/garde (ça|ca|cela|le|la) pour toi|ne (le |la |lui )?(dis|transmets|raconte).{0,20}(pas|rien)|sans (le |lui )?dire/i.test(t)) return null;
+  const moi = /\b(j['’]ai|je (me |m['’])?(suis|sens|sentais|n['’]ai|ne|n['’]|pourrai|peux|dois|voudrais|préf[eè]re|pars)|j['’]étais|j['’]aimerais|mes?|mon|ma|m['’])\b/i.test(t);
+  const l: [RegExp, string][] = [
+    [/\b(douleur|mal (au|à la|aux|à l|dans)|bless(é|ée|ure)|tendinite|contracture|entorse|me fait mal)/i, "douleur"],
+    [/(pas|rien) (pu )?(faire|fait|faite|réussi|terminé|fini|finir)|(raté|sauté|loupé|annulé) (la|ma|cette)|abandonné/i, "pas faite"],
+    [/trop (dur|dure|difficile|intense|long|longue|costaud)|pas tenu|craqué|explosé/i, "trop dur"],
+    [/trop (facile|court|courte|léger|légère|simple)/i, "trop facile"],
+    [/\b(fatigu|épuis|crev(é|ée)|malade|rhume|grippe|fièvre|jambes lourdes|mal dormi|cramé)/i, "fatigue"],
+    [/(changer|déplacer|décaler|remplacer|alléger|annuler|enlever|bouger|reporter|raccourcir|adapter)|pas (là|dispo|disponible|libre|le temps)|je (ne )?(peux|pourrai) pas|empêch/i, "demande"],
+    [/(séance|sortie|elle|c['’]était).{0,30}\b(dur|dure|difficile|costaud)\b/i, "dur"],
+  ];
+  const x = l.find(([re]) => re.test(t));
+  if (!x || /^\s*(comment|combien|pourquoi|quand|quel|c['’]est quoi|qu['’]est)/i.test(t) && /\?\s*$/.test(t) && !/\bj['’]ai\b|je (me )?(suis|sens)|j['’]étais/i.test(t)) return null;
+  // Une simple question (« comment gérer… ? ») n'est pas un ressenti ; une demande de changement en est une même sous forme de question.
+  if (/\?\s*$/.test(t.trim()) && !moi && !(x[1] === "demande" && /\b(peux|pourrais|peut|possible|on)\b/i.test(t)) && !/^trop|pas faite/.test(x[1])) return null;
+  const auj = aujourdhui(), cite = JOURS.findIndex((j) => new RegExp(`\\b${{ dim: "dimanche", lun: "lundi", mar: "mardi", mer: "mercredi", jeu: "jeudi", ven: "vendredi", sam: "samedi" }[j]}\\b`, "i").test(t));
+  let d = /avant-hier/i.test(t) ? plus(auj, -2) : /\bhier\b/i.test(t) ? plus(auj, -1) : /\bdemain\b/i.test(t) ? plus(auj, 1) : auj;
+  if (d === auj && cite >= 0 && !/aujourd|ce (matin|midi|soir)/i.test(t)) { const futur = x[1] === "demande", e = futur ? (cite - numJour(auj) + 7) % 7 : -((numJour(auj) - cite + 7) % 7); d = plus(auj, e); }
+  return { ressenti: x[1], d };
+}
+
 // Le cadre donné par l'IA, remis dans des limites sensées.
 function cadre(x: Dit, dites: string) {
   const auj = aujourdhui(), tot = /aujourd|ce (soir|midi|matin)|tantôt|maintenant/i.test(dites) ? auj : plus(auj, 1);
   if (typeof x.debut !== "string" || !/^\d{4}-\d\d-\d\d$/.test(x.debut) || isNaN(Date.parse(x.debut)) || x.debut > plus(auj, 120)) throw new Error("« debut » invalide, attendu AAAA-MM-JJ dans les prochaines semaines");
-  const debut = x.debut < tot ? tot : x.debut, n = Math.round(nombre(x.semaines, 1, 4) ?? 2), sports = liste(x.sports).filter((s) => ["Vélo", "Course", "Natation", "Musculation"].includes(s));
+  // « La semaine prochaine » commence lundi, même si l'IA part de demain. « Les 2 prochaines semaines » : elle choisit.
+  const suivante = /(la|sa|ma|cette|une|pour) semaine (prochaine|qui vient|suivante)|(d[èe]s|[àa] partir d[eu]|le|pour) lundi( prochain)?/i.test(dites) && !/(reste|fin) de (la|cette) semaine|cette semaine et|demain/i.test(dites), une = suivante && /(la|sa|ma) semaine (prochaine|qui vient|suivante)/i.test(dites) && !/\b([2-4]|deux|trois|quatre|plusieurs) (prochaines )?semaines|semaines/i.test(dites);
+  const lundi = plus(lundiDe(auj), 7), debut = suivante && x.debut < lundi ? lundi : x.debut < tot ? tot : x.debut, n = une ? 1 : Math.round(nombre(x.semaines, 1, 4) ?? 2), sports = liste(x.sports).filter((s) => ["Vélo", "Course", "Natation", "Musculation"].includes(s));
   return {
     debut, semaines: Math.min(5, n + ([5, 6, 0].includes(numJour(debut)) ? 1 : 0)), sports: [...new Set(sports)], accents: [...new Set(liste(x.travailler).filter((a) => ACCENTS.includes(a)))],
     heures: nombre(x.heures, 1, 30), parSemaine: nombre(x.seances_par_semaine, 1, 14), doublettes: x.doublettes === true, ht: x.ht === true, maxHt: nombre(x.max_ht_min, 20, 300),
@@ -117,7 +142,7 @@ Deno.serve(async (req) => {
     const modeles = role === "suivi" ? "" : `\n\nCatalogue des séances (« modele ») :\n${catalogue(sportsVus, lu.niveau)}`;
     // La sortie dont on parle reste jointe pour les questions suivantes.
     const jointe = sortie ?? histoire.find((m) => m.sortie_id)?.sortie_id;
-    const detail = jointe ? await sortieDetail(sb, jointe) : null;
+    const detail = jointe ? await sortieDetail(sb, jointe, athlete) : null;
     // Historique du plus récent au plus ancien, tant qu'il reste de la place (au moins le dernier échange).
     const passe: Message[] = [];
     let place = (athlete ? 7500 : TAILLE) - systeme.length - texte.length - (detail?.length ?? 0);
@@ -284,6 +309,15 @@ Deno.serve(async (req) => {
             { role: "tool", tool_call_id: a.id, content: `Refusé : ${(e as Error).message}. Corrige et rappelle l'outil, sans parler de cette erreur.` },
           );
           if (reponse) ajouter("\n\n");
+        }
+      }
+      const oublie = role === "suivi" && !retour ? pourLeCoach(texte) : null;
+      if (oublie) {
+        const mots = `${lu!.prenom ?? "Message"} : « ${texte.replace(/\s+/g, " ").slice(0, 500)} »`, { data, error } = await sb.rpc("dire_au_coach", { p_d: oublie.d, p_ressenti: oublie.ressenti, p_texte: mots, p_conversation: conversation });
+        if (error) console.error("retour", error.message);
+        else {
+          retour = { id: data, d: oublie.d, ressenti: oublie.ressenti, texte: mots };
+          if (!/coach/i.test(reponse)) ajouter(`${reponse.trim() ? "\n\n" : ""}J'ai transmis ton message à ton coach, qui décide des changements.`);
         }
       }
       // Le nom interne d'un modèle n'a pas à être montré : « velo_vo2_long » devient « VO2max long ».

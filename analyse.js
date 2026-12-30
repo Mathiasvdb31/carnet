@@ -20,6 +20,8 @@ async function carteCotes(r,a){const z=el('div'),id=r.id;await avecCotes();const
   v.append(el('b','',x.w?x.w+' W':x.vam+' m/h'),el('small','',x.w&&F?Math.round(x.w/F*100)+' % FTP':x.w?x.vam+' m/h':''));b.append(t,v,icone('droite'));b.onclick=()=>pageAna('cote',x.montee_id,()=>ouvrir(r));c.append(b)});z.append(c);return z}
 
 // ---- Séries d'intervalles ----
+// Sans les tours de la montre, trois relances peuvent ressembler à une série : on ne garde que ce qui en est vraiment une.
+const seriesSures=(l,F)=>(l||[]).filter(s=>s.tours||(s.ecart<=5&&(s.n>=6||s.s>=(s.n>2?180:480))&&(s.s>=20||(F&&s.w>=1.5*F))));
 // Ce qui était prévu : la ligne du déroulé avec le plus de temps d'effort.
 function seriePrevue(p){if(!p?.blocs)return null;return lignesDeroule(p.blocs).filter(x=>x.z>=3&&x.min*60>=20).sort((a,b)=>b.n*b.min*part(b)-a.n*a.min*part(a))[0]||null}
 function carteSeries(l,r,F,p){const c=el('div','card'),velo=r.sport==='Vélo',pv=velo?seriePrevue(p):null;c.append(el('h2','',l.length>1?'Tes séries':'Ta série'));

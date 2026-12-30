@@ -3,8 +3,9 @@
 export type Bloc = { min: number; z: number; p?: number };
 export type Niveau = 1 | 2 | 3 | 4;
 export const NIVEAUX = ["débutant", "régulier", "entraîné", "haut niveau"];
-// n : niveau ; s : étape de progression (0 à 2) ; D : durée voulue ; facile : longue sans blocs soutenus.
-export type Voulu = { n: Niveau; s: number; D: number | null; ht: boolean; facile?: boolean };
+// n : niveau ; s : étape de progression (0 à 2) ; D : durée voulue ; facile : longue sans blocs soutenus ;
+// fin : longue avec du travail dans la dernière heure ; sem : semaine du programme marche et course ; cible : course préparée.
+export type Voulu = { n: Niveau; s: number; D: number | null; ht: boolean; facile?: boolean; fin?: boolean; sem?: number; cible?: string };
 type Faite = { titre: string; detail: string; blocs: Bloc[] | null };
 
 const b = (min: number, z: number, p?: number): Bloc => p ? { min, z, p } : { min, z };
@@ -25,11 +26,28 @@ const DOSES: Record<string, Dose[][]> = {
   velo_sweetspot: [[[2, 10], [3, 10], [2, 15]], [[3, 12], [3, 15], [2, 20]], [[3, 15], [3, 18], [3, 20]], [[3, 20], [4, 18], [3, 25]]],
   velo_seuil: [[[3, 6], [3, 8], [4, 8]], [[3, 8], [3, 10], [4, 10]], [[3, 12], [4, 10], [3, 15]], [[4, 12], [3, 16], [3, 20]]],
   velo_vo2_long: [[[4, 2, 1.12], [5, 2, 1.12], [6, 2, 1.12]], [[4, 3, 1.12], [5, 3, 1.12], [6, 3, 1.12]], [[5, 3, 1.14], [5, 4, 1.1], [6, 4, 1.1]], [[5, 4, 1.12], [6, 4, 1.11], [5, 5, 1.09]]],
+  velo_4x8: [[[3, 5], [4, 5], [4, 5]], [[3, 6], [4, 6], [3, 8]], [[3, 8], [4, 8], [4, 8]], [[4, 8], [4, 8], [5, 8]]],
+  velo_cotes: [[[2, 6], [3, 6], [3, 6]], [[3, 6], [3, 8], [4, 8]], [[3, 10], [4, 10], [3, 15]], [[4, 12], [3, 16], [3, 20]]],
   velo_force: [[[3, 4], [4, 4], [4, 5]], [[4, 5], [5, 5], [5, 6]], [[5, 6], [6, 6], [5, 8]], [[6, 6], [5, 8], [6, 8]]],
   course_tempo: [[[2, 8], [2, 10], [3, 8]], [[2, 15], [3, 12], [2, 20]], [[3, 15], [2, 25], [3, 20]], [[3, 20], [2, 30], [3, 25]]],
   course_seuil: [[[4, 4], [4, 5], [3, 8]], [[3, 8], [4, 8], [3, 10]], [[3, 10], [4, 10], [5, 8]], [[4, 10], [3, 14], [5, 9]]],
   course_vo2_long: [[[5, 1.5], [5, 2], [6, 2]], [[5, 3], [6, 3], [5, 4]], [[6, 3], [5, 4], [6, 4]], [[6, 3], [7, 3], [6, 4]]],
+  "allure 5 km": [[[5, 2], [6, 2], [5, 3]], [[6, 2], [5, 3], [6, 3]], [[6, 3], [5, 4], [7, 3]], [[6, 3], [5, 4], [6, 4]]],
+  "allure 10 km": [[[5, 3], [6, 3], [5, 4]], [[6, 3], [5, 4], [6, 4]], [[6, 4], [5, 5], [6, 5]], [[6, 5], [5, 6], [7, 5]]],
+  "allure semi": [[[3, 6], [4, 6], [3, 8]], [[3, 8], [4, 8], [3, 10]], [[3, 10], [4, 10], [3, 15]], [[4, 10], [3, 15], [4, 12]]],
+  "allure marathon": [[[2, 10], [2, 12], [3, 10]], [[2, 15], [3, 12], [2, 20]], [[3, 15], [2, 25], [3, 20]], [[3, 20], [2, 30], [3, 25]]],
 };
+// Allure de course, en part de la vitesse au seuil : plus on est entraîné, plus on tient près du seuil longtemps.
+const ALLURES: Record<string, number[]> = { "5 km": [1.04, 1.06, 1.07, 1.08], "10 km": [0.99, 1.01, 1.02, 1.03], semi: [0.93, 0.95, 0.96, 0.97], marathon: [0.82, 0.86, 0.89, 0.91] };
+// Débuter la course : [répétitions, minutes de course, minutes de marche], une ligne par semaine (sur le modèle des programmes « start to run »).
+const MARCHE: [number, number, number][] = [[8, 1, 1.5], [8, 1.5, 1.5], [7, 2, 1], [6, 3, 1], [5, 4, 1], [4, 6, 1], [3, 8, 1], [2, 12, 1.5], [1, 25, 0]];
+// L'étape suivante du programme marche et course, d'après la dernière séance de ce type au plan (une semaine par étape).
+export function etapeMarche(l: { d: string; titre: string }[]): number | null {
+  const x = l.map((s) => ({ d: s.d, m: /^Marche et course \d+ × (\d+(?:,\d)?) min/.exec(s.titre) })).filter((s) => s.m).sort((p, q) => p.d < q.d ? 1 : -1)[0];
+  if (!x) return null;
+  const i = MARCHE.findIndex((y) => y[1] === Number(x.m![1].replace(",", ".")));
+  return i < 0 ? null : Math.min(MARCHE.length - 1, i + 1);
+}
 const dose = (m: string, v: Voulu) => DOSES[m][v.n - 1][Math.min(v.s, 2)];
 
 // Échauffement + partie dure + retour au calme, ajustés à la durée demandée : trop court, on retire des répétitions ; trop long, on ajoute du facile.
@@ -103,6 +121,10 @@ export const MODELES: Record<string, Modele> = {
   velo_long: { sport: "Vélo", aide: "sortie longue, avec du tempo dès le niveau 3", faire: (v) => {
     const D = v.D ?? [90, 120, 180, 240][v.n - 1], p = pFacile(v.n);
     if (v.facile || v.n < 3 || D < 120 || (v.n === 4 && D < 140)) return { titre: `Sortie longue ${heures(D)}`, detail: "But : tenir longtemps à allure facile. Mange et bois dès la première demi-heure, puis toutes les 20 à 30 min.", blocs: [b(D, 2, p)] };
+    if (v.fin && D >= 150) { // Être fort quand on est déjà fatigué : le travail se fait dans la dernière heure.
+      const k = v.n === 4 ? 3 : 2, coeur = repete(k, [b(12, 3, 0.88)], b(6, 2, 0.6));
+      return { titre: `Sortie longue ${heures(D)}, ${k} × 12 min à la fin`, detail: "But : rester fort quand tu es déjà fatigué, comme en fin de course. Tout facile jusqu'à la dernière heure, puis les blocs juste sous le seuil, en montée si possible. Mange toutes les 20 à 30 min : sans carburant, la séance ne sert à rien.", blocs: fondre([b(D - total(coeur) - 10, 2, p), ...coeur, b(10, 1, 0.5)]) };
+    }
     const k = v.n === 4 ? 3 : 2, m = v.n === 4 ? 20 : 15, coeur = repete(k, [b(m, 3, 0.82)], b(10, 2, 0.62)), avant = Math.round((D - total(coeur)) * 0.6);
     return { titre: `Sortie longue ${heures(D)} avec ${k} × ${m} min tempo`, detail: "But : garder de la force quand la fatigue arrive. Pars facile, les blocs tempo se font en deuxième moitié, en montée régulière si possible. Mange toutes les 20 à 30 min.", blocs: fondre([b(avant, 2, p), ...coeur, b(D - avant - total(coeur), 2, 0.62)]) };
   } },
@@ -118,6 +140,9 @@ export const MODELES: Record<string, Modele> = {
     return { titre: `Seuil varié ${x.reps} × ${k * 3} min`, detail: "But : encaisser les changements de rythme. 2 min juste sous le seuil, 1 min au-dessus, sans couper. Relance à la cadence, 95 tr/min et plus. " + DUR, blocs: x.blocs };
   } },
   velo_vo2_long: { sport: "Vélo", aide: "VO2max, efforts de 3 à 5 min", dur: true, faire: velo("velo_vo2_long", "VO2max", 1.12, 5, (m) => m <= 3 ? m : m - 1, "But : augmenter ta VO2max. 95 à 105 tr/min. Dur dès la 2e minute, et tu dois finir chaque effort au même niveau que le premier. Récupération vraiment facile. " + DUR) },
+  velo_4x8: { sport: "Vélo", aide: "4 × 8 min un peu au-dessus du seuil, très efficace", dur: true, min: 2, faire: velo("velo_4x8", "VO2max long", 1.06, 5, () => 3, "But : beaucoup de minutes à très haute intensité. Un peu au-dessus de ta FTP, 90 à 100 tr/min, souffle court. Pars prudemment : la 3e minute doit déjà être dure, et le dernier effort au même niveau que le premier. " + DUR) },
+  velo_cotes: { sport: "Vélo", aide: "montées au seuil, dehors", dur: true, min: 2, faire: velo("velo_cotes", "Montées", 0.96, 4, (m) => Math.max(4, Math.round(m * 0.6)), "But : grimper longtemps à allure régulière. Choisis une montée régulière de 5 à 8 % ; si elle est trop courte, refais-la. 70 à 85 tr/min, assis la plupart du temps. Pars en dedans, finis fort. Récupération dans la descente. " + DUR) },
+  velo_reveil: { sport: "Vélo", aide: "réveil des jambes, la veille d'une course", faire: (v) => { const D = Math.min(60, Math.max(30, v.D ?? [30, 35, 45, 50][v.n - 1])), c = repete(3, [b(1, 5, 1.1)], b(3, 1, 0.5)); return { titre: `Réveil des jambes ${heures(D)}`, detail: "But : arriver frais et réveillé. Tout facile, avec 3 accélérations d'une minute, jamais à fond. Tu dois rentrer avec l'envie d'en faire plus.", blocs: [b(D - total(c) - 8, 2, 0.6), ...c, b(8, 1, 0.5)] }; } },
   velo_vo2_court: { sport: "Vélo", aide: "VO2max, séries de 30 s / 15 s ou 30 s / 30 s", dur: true, faire: (v) => {
     const [s, r] = [[[2, 6], [2, 8], [3, 6]], [[2, 10], [3, 8], [3, 10]], [[3, 9], [3, 11], [3, 12]], [[3, 11], [3, 12], [3, 12]]][v.n - 1][Math.min(v.s, 2)], off = v.n > 2 ? 0.25 : 0.5, p = v.n === 1 ? 1.12 : v.s > 1 ? 1.2 : 1.18;
     const x = courts(v, s, r, b(0.5, 5, p), b(off, 1, 0.5), b(4, 1, 0.5), echVelo(v.n, false), retourVelo(v.n), b(0, 2, pFacile(v.n)));
@@ -133,14 +158,29 @@ export const MODELES: Record<string, Modele> = {
   } },
   velo_force: { sport: "Vélo", aide: "force à basse cadence, 50 à 60 tr/min", min: 2, dur: true, faire: velo("velo_force", "Force", 0.88, 3, () => 3, "But : force dans les jambes. Gros braquet, 50 à 60 tr/min, assis, buste fixe. Le muscle travaille plus que le souffle. Douleur au genou : tu arrêtes.") },
   course_recup: { sport: "Course", aide: "footing de récupération, 25 à 45 min", faire: (v) => ({ titre: `Footing de récupération ${heures(v.D ?? [25, 30, 40, 45][v.n - 1])}`, detail: "But : récupérer en bougeant. Très lent, sur sol souple si possible.", blocs: [b(v.D ?? [25, 30, 40, 45][v.n - 1], 1, 0.7)] }) },
+  course_marche: { sport: "Course", aide: "débuter la course en alternant marche et course", faire: (v) => {
+    const [r, c, m] = MARCHE[Math.max(0, Math.min(MARCHE.length - 1, Math.round(v.sem ?? 0)))], q = m ? Math.max(2, v.D ? Math.min(r, Math.floor((v.D - 9) / (c + m))) : r) : 1;
+    return { titre: m ? `Marche et course ${q} × ${mn(c)}` : `Premier footing de ${c} min`, detail: `But : habituer tes jambes à courir, sans te blesser. ${m ? `Marche 5 min, puis ${q} fois : ${mn(c)} de course lente, ${mn(m)} de marche.` : "Marche 5 min, puis cours lentement sans t'arrêter."} Tu dois pouvoir parler en courant ; si ce n'est pas le cas, ralentis. Un jour sans courir entre deux séances. Douleur qui reste le lendemain : refais la même séance au lieu de passer à la suivante.`, blocs: fondre([b(5, 1, 0.5), ...(m ? repete(q, [b(c, 2, 0.75)], b(m, 1, 0.5)) : [b(c, 2, 0.75)]), b(5, 1, 0.5)]) };
+  } },
+  course_fartlek: { sport: "Course", aide: "jeu d'allures à la sensation, 1 à 2 min vite", dur: true, faire: (v) => {
+    const [r, on, off] = ([[[6, 1, 2], [7, 1, 2], [8, 1, 1.5]], [[8, 1, 1.5], [10, 1, 1.5], [7, 2, 2]], [[10, 1, 1], [8, 2, 1.5], [12, 1, 1]], [[12, 1, 1], [9, 2, 1], [15, 1, 1]]] as [number, number, number][][])[v.n - 1][Math.min(v.s, 2)];
+    const x = monter(v, r, (k) => repete(k, [b(on, 5, 1.05)], b(off, 1, 0.68)), echPied(v.n), retourPied(v.n), b(0, 2, pPied(v.n)));
+    return { titre: `Jeu d'allures ${x.reps} × ${mn(on)}`, detail: `But : apprendre à changer de rythme, sans regarder ta montre. ${mn(on)} vite mais relâché, puis ${mn(off)} en trottinant. Le dernier effort doit être aussi rapide que le premier. En nature ou sur route, comme tu veux.`, blocs: x.blocs };
+  } },
+  course_allure: { sport: "Course", aide: "à l'allure de la course préparée", dur: true, faire: (v) => {
+    const cible = ALLURES[v.cible ?? ""] ? v.cible! : "semi", p = ALLURES[cible][v.n - 1];
+    const x = pied(`allure ${cible}`, `Allure ${cible}`, p, zoneCourse(p), (m) => m > 12 ? 3 : 2, `But : rendre l'allure de ton ${cible} facile à tenir et à reconnaître. Cale-toi dessus dès la première minute, sans aller plus vite. Récupération en trottinant. Mets les chaussures du jour de la course de temps en temps. ${DUR}`)(v);
+    return x;
+  } },
+  course_reveil: { sport: "Course", aide: "réveil des jambes, la veille d'une course", faire: (v) => { const D = Math.min(40, Math.max(20, v.D ?? [20, 22, 25, 30][v.n - 1])), c = repete(4, [b(0.3, 6, 1.15)], b(1.7, 1, 0.65)); return { titre: `Réveil des jambes ${heures(D)}`, detail: "But : arriver frais et réveillé. Footing très facile, avec 4 lignes droites d'environ 20 s, rapides mais relâchées. Rien de plus.", blocs: fondre([b(+(D - total(c) - 4).toFixed(1), 2, pPied(v.n) - 0.02), ...c, b(4, 1, 0.65)]) }; } },
   course_endurance: { sport: "Course", aide: "endurance facile", faire: (v) => ({ titre: `Endurance ${heures(v.D ?? [35, 45, 60, 70][v.n - 1])}`, detail: "But : construire ta base. Tu peux parler en phrases complètes du début à la fin. Foulée légère, petits pas.", blocs: [b(v.D ?? [35, 45, 60, 70][v.n - 1], 2, pPied(v.n))] }) },
   course_long: { sport: "Course", aide: "sortie longue, avec allure marathon dès le niveau 3", faire: (v) => {
     const D = v.D ?? [50, 70, 95, 120][v.n - 1];
-    if (v.facile || v.n < 3 || D < 75) return { titre: `Sortie longue ${heures(D)}`, detail: "But : courir longtemps à allure facile. Bois et teste ton ravitaillement au-delà d'une heure.", blocs: [b(D, 2, pPied(v.n))] };
-    const [k, m] = v.n === 4 ? (v.s > 1 ? [3, 20] : v.s ? [2, 25] : [3, 15]) : (v.s > 1 ? [3, 15] : v.s ? [2, 20] : [3, 10]), coeur = repete(k, [b(m, 3, 0.88)], b(5, 2, pPied(v.n) - 0.02));
+    if (v.facile || v.n < 3 || D < 75 || /^(5|10) km$/.test(v.cible ?? "")) return { titre: `Sortie longue ${heures(D)}`, detail: "But : courir longtemps à allure facile. Bois et teste ton ravitaillement au-delà d'une heure.", blocs: [b(D, 2, pPied(v.n))] };
+    const semi = v.cible === "semi", nom = semi ? "semi" : "marathon", p = ALLURES[nom][v.n - 1], [k, m0] = v.n === 4 ? (v.s > 1 ? [3, 20] : v.s ? [2, 25] : [3, 15]) : (v.s > 1 ? [3, 15] : v.s ? [2, 20] : [3, 10]), m = semi ? Math.round(m0 * 0.6) : m0, coeur = repete(k, [b(m, zoneCourse(p), p)], b(5, 2, pPied(v.n) - 0.02));
     if (D - total(coeur) < 30) coeur.splice(2);
     const nb = coeur.length > 2 ? k : 1, avant = Math.max(20, D - total(coeur) - 10);
-    return { titre: `Sortie longue ${heures(avant + total(coeur) + 10)} avec ${nb > 1 ? nb + " × " : ""}${m} min allure marathon`, detail: "But : tenir l'allure marathon sur des jambes fatiguées. Pars vraiment facile, puis cours les blocs au train, relâché. Prends ton ravitaillement comme en course.", blocs: fondre([b(avant, 2, pPied(v.n)), ...coeur, b(10, 1, 0.7)]) };
+    return { titre: `Sortie longue ${heures(avant + total(coeur) + 10)} avec ${nb > 1 ? nb + " × " : ""}${m} min allure ${nom}`, detail: "But : tenir l'allure de course sur des jambes fatiguées. Pars vraiment facile, puis cours les blocs au train, relâché. Prends ton ravitaillement comme en course.", blocs: fondre([b(avant, 2, pPied(v.n)), ...coeur, b(10, 1, 0.7)]) };
   } },
   course_progressif: { sport: "Course", aide: "footing qui accélère : endurance, tempo, seuil", faire: (v) => {
     const D = v.D ?? [35, 45, 60, 70][v.n - 1], a = Math.round(D * 0.6), c = Math.round(D * 0.13);
@@ -167,7 +207,12 @@ export const MODELES: Record<string, Modele> = {
   nat_endurance: { sport: "Natation", aide: "endurance", faire: (v) => nage(v, "Endurance", "But : nager longtemps avec la même technique.", (d) => { const m = v.n > 2 ? 400 : 200, k = Math.max(2, Math.floor(d / m)); return { m: k * m, texte: `${k} × ${m} m à allure facile et régulière, 20 s de repos. Respire tous les 3 temps si tu peux.` }; }, 2, 0.9) },
   nat_seuil: { sport: "Natation", aide: "seuil, séries de 100 à 200 m", faire: (v) => nage(v, "Seuil", "But : tenir une allure soutenue.", (d) => { const m = v.n > 2 && v.s ? 200 : 100, k = Math.max(4, Math.min([8, 10, 16, 20][v.n - 1] * 100 / m, Math.floor(d * 0.8 / m))); return { m: Math.floor(k) * m, texte: `${Math.floor(k)} × ${m} m à ton allure de 1 500 m, ${m === 100 ? 15 : 20} s de repos. Toutes les répétitions au même temps.` }; }, 4, 1) },
   nat_vitesse: { sport: "Natation", aide: "vitesse, 50 m rapides", faire: (v) => nage(v, "Vitesse", "But : vitesse de bras.", (d) => { const k = Math.max(6, Math.min([8, 12, 16, 20][v.n - 1], Math.floor(d * 0.6 / 50))); return { m: k * 50, texte: `${k} × 50 m rapides, 30 s de repos. Garde de longs appuis, même quand ça brûle.` }; }, 5, 1.08) },
-  renfo: { sport: "Musculation", aide: "renforcement 30 à 45 min", faire: (v) => ({ titre: `Renforcement ${heures(v.D ?? 35)}`, detail: `But : protéger le dos, les hanches et les genoux. ${v.n > 2 ? 3 : 2} tours, 45 s de repos entre les exercices :\n- planche 45 s, planche de côté 30 s de chaque côté\n- squats ${v.n > 2 ? "sautés 10, puis squats sur une jambe 8 par jambe" : "15"}\n- fentes 10 par jambe\n- pont fessier sur une jambe 12 par jambe\n- montées sur la pointe des pieds 20\nPropre plutôt que vite.`, blocs: null }) },
+  renfo: { sport: "Musculation", aide: "renforcement 30 à 45 min", faire: (v) => {
+    const t = v.n > 2 ? 3 : 2, a = (v.sem ?? 0) % 2 === 0;
+    return { titre: `Renforcement ${heures(v.D ?? 35)}`, detail: `But : ${v.n > 2 ? "plus de force pour le même souffle, et moins de blessures" : "protéger le dos, les hanches et les genoux"}. 5 min d'échauffement, puis ${t} tours, 45 s de repos entre les exercices :\n${(a
+      ? ["planche 45 s, puis planche de côté 30 s de chaque côté", `squats ${v.n > 2 ? "sur une jambe, 8 par jambe" : "15"}`, "fentes 10 par jambe", "pont fessier sur une jambe, 12 par jambe", "montées sur la pointe des pieds, 20"]
+      : ["gainage dos (superman) 12, lentement", `montées sur une chaise ${v.n > 2 ? "12" : "8"} par jambe`, "soulevé de terre sur une jambe 10 par jambe, sans charge ou avec un sac", "chaise contre un mur 45 s", "mollets sur une jambe, 12 par jambe"]).map((x) => "- " + x).join("\n")}\n${v.n > 2 ? "En salle, si tu connais bien le geste : squat, presse ou soulevé de terre, 3 × 5 lourd avec 2 à 3 min de repos, c'est ce qui marche le mieux. " : ""}Propre plutôt que vite.`, blocs: null };
+  } },
 };
 // Dure : au moins 8 min à 88 % du seuil ou plus (côtes et sprints comptent selon le catalogue).
 export const effort = (l: Bloc[] | null) => (l ?? []).reduce((a, x) => a + ((x.p ?? (x.z >= 4 ? 1 : 0)) >= 0.88 && x.z >= 3 ? x.min : 0), 0);
