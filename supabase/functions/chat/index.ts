@@ -99,6 +99,23 @@ function cadre(x: Dit, dites: string) {
   };
 }
 
+// Une semaine entière demandée sans rien dicter : c'est au planificateur de la construire, même si l'IA a choisi des séances elle-même.
+// Rend le cadre à lui donner, ou null si les séances sont dictées, précises, ou changent une proposition en attente.
+export function semaineEntiere(x: Dit, dites: string, enAttente: boolean): Dit | null {
+  if (enAttente || !/\b(semaines?|programme|prochains jours|mois|plan (d['’]entra[iî]nement|complet|pour))\b/i.test(dites)) return null;
+  if (/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|demain)\b/i.test(dites) || /\d\s*(x|×|fois)\s*\d|\b(ajoute|déplace|remplace|mets|enlève|retire)\b/i.test(dites)) return null;
+  const l: Dit[] = (Array.isArray(x.seances) ? x.seances : []).filter((s: Dit) => s && s.sport !== "Repos" && typeof s.d === "string"), jours = [...new Set(l.map((s) => s.d as string))].sort();
+  if (jours.length < 3 || l.some((s) => !s.modele && s.deroule)) return null;
+  const compte = new Map<string, number>();
+  for (const s of l) compte.set(s.sport, (compte.get(s.sport) ?? 0) + 1);
+  const velo = l.filter((s) => s.sport === "Vélo"), mots: [RegExp, string][] = [[/vo2|pma/i, "vo2"], [/seuil|ftp/i, "seuil"], [/tempo/i, "tempo"], [/c[ôo]tes?\b|bosses?|montées?|grimp/i, "montees"], [/\bforce/i, "force"], [/sprint|vitesse/i, "vitesse"], [/fartlek/i, "jeu"]];
+  const n = dites.match(/\b([1-4]|une|deux|trois|quatre) (prochaines )?semaines?\b/i)?.[1]?.toLowerCase(), dit = n ? ({ une: 1, deux: 2, trois: 3, quatre: 4 } as Record<string, number>)[n] ?? Number(n) : 0;
+  return {
+    ...x, debut: jours[0], semaines: dit || Math.ceil(((Date.parse(jours.at(-1)!) - Date.parse(jours[0])) / 864e5 + 1) / 7), sports: [...compte].sort((p, q) => q[1] - p[1]).map(([s]) => s),
+    travailler: mots.filter(([re]) => re.test(dites)).map(([, a]) => a), ht: velo.length > 0 && velo.every((s) => s.ht === true), doublettes: l.length > jours.length, remplacer: /\brefai[st]|recommence/i.test(dites),
+  };
+}
+
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (req) => {
@@ -276,8 +293,9 @@ Deno.serve(async (req) => {
             break;
           }
           if (!["proposer_plan", "preparer_semaines"].includes(a.nom) || role === "suivi") throw new Error("outil inconnu");
-          const x = JSON.parse(a.arguments);
-          if (a.nom === "preparer_semaines") {
+          let x = JSON.parse(a.arguments), entiere = a.nom === "preparer_semaines";
+          if (!entiere) { const y = semaineEntiere(x, texte, !!lu!.proposition?.length); if (y) { x = y; entiere = true; } }
+          if (entiere) {
             // Des semaines complètes : tout est construit par le code, l'IA n'a donné que le cadre.
             const k = cadre(x, texte);
             k.sansFractionne = [...new Set([...k.sansFractionne, ...sansFractionne(dites)])];
