@@ -150,7 +150,7 @@ Deno.serve(async (req) => {
     const modeles = role === "suivi" ? "" : `\n\nCatalogue des séances (« modele ») :\n${catalogue(sportsVus, lu.niveau)}`;
     // La sortie dont on parle reste jointe pour les questions suivantes.
     const jointe = sortie ?? histoire.find((m) => m.sortie_id)?.sortie_id;
-    const detail = jointe ? await sortieDetail(sb, jointe, athlete) : null;
+    const detail = jointe ? await sortieDetail(sb, jointe, athlete, lu.forme ?? null) : null;
     // Historique du plus récent au plus ancien, tant qu'il reste de la place (au moins le dernier échange).
     const passe: Message[] = [];
     let place = (athlete ? 7500 : TAILLE) - systeme.length - texte.length - (detail?.length ?? 0);

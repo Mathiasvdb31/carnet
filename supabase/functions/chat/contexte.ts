@@ -85,8 +85,49 @@ const ecart = (a: number, b: number) => { const p = Math.round((a / b - 1) * 100
 // deno-lint-ignore no-explicit-any
 const vraiesSeries = (l: any[] | undefined, ftp: number | null) => (l ?? []).filter((s) => s.tours || (s.ecart <= 5 && (s.n >= 6 || s.s >= (s.n > 2 ? 180 : 480)) && (s.s >= 20 || (ftp && s.w >= 1.5 * ftp))));
 
+type Cote = { k: number; km: number; dplus: number; pente: number; s: number; w: number | null; cad: number | null; w1: number | null; w2: number | null };
+// La lecture des chiffres est faite ici, pas par l'IA : elle se trompe sur ce que valent une intensité ou une baisse de puissance.
+// deno-lint-ignore no-explicit-any
+function constats(r: any, a: any, ftp: number | null, series: any[], co: Cote[], places: { rang: number; sur: number; x: Cote }[], forme: number | null): string {
+  const l: string[] = [], bien: string[] = [], mieux: string[] = [], velo = r.sport === "Vélo", moy = (t: Cote[]) => Math.round(t.reduce((s, x) => s + x.w! * x.s, 0) / t.reduce((s, x) => s + x.s, 0));
+  const i = velo ? a.if : null, min = r.duree_s / 60, z = velo && a.zones ? a.zones.map((s: number) => s / 60) : null, haut = z ? Math.round(z.slice(3).reduce((x: number, y: number) => x + y, 0)) : 0;
+  if (i) l.push(`Type de sortie : ${series.length ? "séance de fractionné" : i < 0.55 ? "récupération, très facile" : i < 0.7 ? "endurance facile" : i < 0.78 ? co.length > 3 ? "endurance soutenue, avec du travail dans les côtes" : "endurance soutenue" : i < 0.88 ? "tempo, assez exigeante" : i < 0.97 ? "exigeante, proche du seuil" : "très dure, au niveau d'une course"} (${Math.round(i * 100)} % de FTP en moyenne pondérée${haut >= 3 ? `, dont ${haut} min au-dessus de 90 % de FTP` : ""}).`);
+  for (const s of series) {
+    const c = s.chute, w = ftp ? ` à ${Math.round(s.w / ftp * 100)} % de FTP` : "";
+    l.push(`Série ${s.n} × ${court(s.s)}${w} : ${c >= 3 ? "la fin est plus forte que le début, il restait de la marge" : c >= -3 ? "très bien tenue du premier au dernier effort" : c >= -7 ? "petite baisse à la fin, normale quand la séance est bien dosée" : "grosse baisse à la fin, départ trop rapide ou cible trop haute ce jour-là"}.`);
+    if (c >= -3) bien.push("série tenue jusqu'au bout"); else if (c < -7) mieux.push("partir 3 à 5 % moins fort sur les deux premiers efforts pour tenir le dernier");
+    if (s.ecart > 6 && c >= -7) mieux.push("rendre les efforts plus réguliers entre eux");
+  }
+  const m = co.filter((x) => x.w && x.s >= 90).sort((x, y) => x.k - y.k), longues = m.filter((x) => x.s >= 300 && x.w1 && x.w2);
+  if (m.length > 1) {
+    const w = moy(m);
+    l.push(`En côte : ${m.length} montées de plus d'1 min 30, ${w} W en moyenne${ftp ? ` (${Math.round(w / ftp * 100)} % de FTP)` : ""}, ${Math.round(m.reduce((s, x) => s + x.s, 0) / 60)} min au total.`);
+    if (m.length > 5) {
+      const t = Math.floor(m.length / 3), d = moy(m.slice(0, t)), f = moy(m.slice(-t)), e = Math.round((f / d - 1) * 100);
+      l.push(`Premières montées ${d} W, dernières ${f} W (${e > 0 ? "+" : ""}${e} %) : ${e > 4 ? "de plus en plus fort" : e >= -5 ? "même niveau du début à la fin" : "moins fort sur la fin"}.`);
+      if (e >= -5) bien.push("même force dans les dernières côtes que dans les premières"); else if (e < -8) mieux.push("garder des forces pour les dernières côtes : premières montées un peu en dedans, et manger toutes les 30 min");
+    }
+    const faiblit = longues.filter((x) => x.w2! < x.w1! * 0.93), tient = longues.filter((x) => x.w2! >= x.w1! * 0.97);
+    if (longues.length) l.push(`Gestion des ${longues.length} montées de plus de 5 min : ${faiblit.length ? `${faiblit.length} avec une fin plus faible que le début` : "aucune ne faiblit sur la fin"}.`);
+    if (faiblit.length > 1 || faiblit.length === 1 && longues.length < 3) mieux.push("partir 10 à 15 W en dedans dans les longues montées, puis accélérer dans la deuxième moitié"); else if (tient.length > 1) bien.push("longues montées bien réparties");
+    const lentes = m.filter((x) => velo && x.cad && x.cad < 68);
+    if (lentes.length > m.length / 3) mieux.push("mouliner un peu plus en côte (75 tr/min ou plus), pour soulager les jambes");
+  }
+  const rec = places.filter((p) => p.sur > 2 && p.rang === 1), prs = places.filter((p) => p.sur > 5 && p.rang > 1 && p.rang <= Math.max(3, p.sur * 0.2));
+  if (rec.length) { l.push(`Record de puissance sur ${rec.length === 1 ? "une côte déjà faite" : rec.length + " côtes déjà faites"} : ${rec.slice(0, 2).map((p) => `${virgule(p.x.km, 2)} km à ${virgule(p.x.pente)} %, ${p.x.w} W, ${p.sur} passages`).join(" ; ")}.`); bien.push("record de puissance dans une côte connue"); }
+  else if (prs.length) l.push(`Parmi ses meilleurs passages : ${prs.slice(0, 2).map((p) => `${virgule(p.x.km, 2)} km à ${virgule(p.x.pente)} %, ${p.rang}e sur ${p.sur}`).join(" ; ")}.`);
+  if (velo && a.heures?.length > 1 && !series.length) {
+    const e = Math.round((a.heures.at(-1) / a.heures[0] - 1) * 100);
+    l.push(`Heure par heure : ${a.heures[0]} W la première, ${a.heures.at(-1)} W la dernière (${e > 0 ? "+" : ""}${e} %), ${e >= -6 ? "puissance bien tenue" : "puissance en baisse"}.`);
+    if (e >= -6 && min > 100) bien.push("puissance tenue jusqu'à la dernière heure"); else if (e < -12 && min > 120) mieux.push("mieux gérer la durée : départ plus calme et ravitaillement régulier");
+  }
+  if (velo && !series.length && i >= 0.76 && i < 0.88 && min < 150 && co.length < 4) mieux.push("choisir : une sortie facile reste sous 75 % de FTP, une séance dure va plus haut");
+  if (forme !== null && forme <= -30) mieux.unshift("se reposer d'abord : la fatigue est très haute en ce moment, donc deux ou trois jours faciles avant la prochaine séance dure");
+  return `Constats calculés par Carnet, dans l'ordre d'importance :\n${l.map((x) => "- " + x).join("\n") || "- Rien de particulier."}\n- Points forts : ${bien.join(" ; ") || "aucun relevé"}.\n- Conseil pour la suite : ${mieux[0] ?? "rien à corriger, continuer ainsi"}.`;
+}
+
 // Tout ce que Carnet a mesuré sur une sortie : l'IA commente, elle ne calcule pas.
-export async function sortieDetail(sb: SupabaseClient, id: string, athlete: string | null = null): Promise<string | null> {
+export async function sortieDetail(sb: SupabaseClient, id: string, athlete: string | null = null, forme: number | null = null): Promise<string | null> {
   // deno-lint-ignore no-explicit-any
   const lire = (t: string, c: string): any => athlete ? sb.rpc("athlete_" + t, { p: athlete }).select(c) : sb.from(t).select(c);
   const { data: r } = await lire("sorties", "d,sport,nom,km,duree_s,deplus,w_moy,w_norm,note,detail,detail_etat").eq("id", id).maybeSingle();
@@ -96,13 +137,13 @@ export async function sortieDetail(sb: SupabaseClient, id: string, athlete: stri
   if (a?.cad) l.push(`Cadence moyenne : ${r.sport === "Course" ? a.cad * 2 + " pas/min" : a.cad + " tr/min"}`);
   if (a?.vmax) l.push(`Vitesse maximale : ${a.vmax} km/h`);
   if (a?.puissance) {
-    l.push(`Puissance maximale ${a.max} W, travail ${a.kj} kJ, variabilité ${a.vi}${a.if ? `, intensité ${Math.round(a.if * 100)} % de FTP` : ""}`);
+    l.push(`Puissance maximale ${a.max} W, travail ${a.kj} kJ${a.if ? `, intensité ${Math.round(a.if * 100)} % de FTP` : ""}`);
     l.push(`Première moitié ${a.moitie1} W, deuxième moitié ${a.moitie2} W`);
     if (a.heures?.length > 1) l.push("Watts moyens heure par heure : " + a.heures.map((w: number, i: number) => `${i + 1}) ${w}`).join(", "));
     if (a.zones) l.push("Temps par zone : " + a.zones.map((s: number, i: number) => `Z${i + 1} ${court(s)}`).join(", "));
     l.push("Meilleurs efforts : " + Object.entries(a.best).map(([s, w]) => `${court(+s)} ${w} W`).join(", "));
     const kj = Object.keys(a.apres ?? {}).map(Number).sort((x, y) => y - x).find((k) => a.apres[k][300]);
-    if (kj && a.best?.[300]) l.push(`Fatigue : meilleur 5 min après ${kj} kJ de travail ${a.apres[kj][300]} W, contre ${a.best[300]} W au mieux (${ecart(a.apres[kj][300], a.best[300])})`);
+    if (kj && a.best?.[300] && a.apres[kj][300] >= a.best[300] * 0.85) l.push(`Tenue dans la durée : meilleur 5 min après ${kj} kJ de travail ${a.apres[kj][300]} W, contre ${a.best[300]} W au mieux (${ecart(a.apres[kj][300], a.best[300])})`);
   }
   const series = vraiesSeries(a?.series, ftp);
   for (const s of series) {
@@ -111,10 +152,13 @@ export async function sortieDetail(sb: SupabaseClient, id: string, athlete: stri
     l.push(`Série repérée : ${s.n} × ${court(s.s)} à ${course ? allure(Math.round(3600 / s.v)) + "/km" : s.w + " W" + pc(s.w)}${s.rec ? `, récupération ${court(s.rec)}` : ""}${s.blocs?.length > 1 ? `, en ${s.blocs.length} blocs de ${s.blocs.join(", ")}` : ""} ; du premier au dernier effort ${s.chute > 0 ? "+" : ""}${virgule(s.chute)} %, irrégularité ${virgule(s.ecart)} %. Effort par effort : ${e.join(", ")}`);
   }
   const { data: co } = await lire("cotes", "montee_id,k,km,dplus,pente,s,w,cad,vam,w1,w2").eq("sortie_id", id);
+  let places: { rang: number; sur: number; x: Cote }[] = [];
   if (co?.length) {
     // deno-lint-ignore no-explicit-any
     const grandes = [...co].sort((x: any, y: any) => y.dplus - x.dplus).slice(0, 7).sort((x: any, y: any) => x.k - y.k), ids = grandes.map((x: any) => x.montee_id);
     const [noms, tous] = await Promise.all([lire("montees", "id,nom").in("id", ids), lire("cotes", "montee_id,w").in("montee_id", ids).not("w", "is", null)]);
+    // deno-lint-ignore no-explicit-any
+    places = grandes.filter((x: any) => x.w).map((x: any) => { const g = (tous.data ?? []).filter((t: any) => t.montee_id === x.montee_id); return { rang: 1 + g.filter((t: any) => t.w > x.w).length, sur: g.length, x }; });
     // deno-lint-ignore no-explicit-any
     l.push(`Côtes (${co.length}${co.length > grandes.length ? `, les ${grandes.length} plus grosses ici` : ""}) :\n` + grandes.map((x: any) => {
       const nom = noms.data?.find((m: any) => m.id === x.montee_id)?.nom, g = (tous.data ?? []).filter((t: any) => t.montee_id === x.montee_id), rang = 1 + g.filter((t: any) => t.w > x.w).length;
@@ -129,6 +173,7 @@ export async function sortieDetail(sb: SupabaseClient, id: string, athlete: stri
     l.push("Déroulé résumé : " + b.join(" "));
   }
   if (a?.tours?.length > 1 && !series.length) l.push("Tours : " + a.tours.slice(0, 12).map((t: { s: number; km: number; w: number | null }, i: number) => `${i + 1}) ${t.km} km en ${court(t.s)}${t.w ? ` à ${t.w} W` : ""}`).join(" ; "));
+  if (a) l.push(constats(r, a, ftp, series, co ?? [], places, forme));
   if (!a) l.push(r.detail_etat === "attente" ? "Analyse détaillée pas encore disponible." : "Pas de fichier détaillé pour cette sortie.");
   return l.join("\n");
 }
