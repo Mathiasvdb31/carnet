@@ -22,11 +22,11 @@ export async function importer(db: SupabaseClient, user_id: string, octets: Uint
     const sport = s[5] === 10 && s[6] === 20 ? "Musculation" : SPORTS[s[5]] ?? "Autre";
     const { data: fiche } = await db.from("sportifs").select("ftp").eq("user_id", user_id).maybeSingle();
     if (!fiche) return { erreur: "Ton compte n'est pas encore activé." };
-    const { cotes, ...detail } = analyser(f, sport === "Vélo" ? fiche.ftp : null, sport);
+    const { cotes, coeur, ...detail } = analyser(f, sport === "Vélo" ? fiche.ftp : null, sport);
     const { data, error } = await db.from("sorties").upsert({
       user_id, source: "fichier", local_id: "fit-" + debut, d: local.slice(0, 10), debut: local, sport, type_garmin: null, ...(nom ? { nom } : {}),
       km: Math.round((s[9] ?? 0) / 1000) / 100, duree_s: secondes, deplus: s[22] ?? null, w_moy: s[20] ?? null, w_norm: s[34] ?? null, w_max: s[21] ?? null,
-      cadence: s[18] ?? null, detail, detail_etat: "ok",
+      cadence: s[18] ?? null, detail, coeur, detail_etat: "ok",
     }, { onConflict: "user_id,local_id" }).select("id").single();
     if (error) { console.error("fichier", error.message); return { erreur: "La sortie n'a pas été enregistrée. Réessaie." }; }
     // Les côtes sont en plus : si elles échouent, la sortie reste enregistrée.

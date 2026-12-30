@@ -30,7 +30,7 @@ async function garmin(chemin: string, token: string, accept = "application/json"
 }
 
 const PAR_PAGE = 100, PAGES = 5, DETAILS = 10;
-const VERSION = 3; // version de l'analyse (« v » dans fit.ts) : une sortie plus ancienne est relue
+const VERSION = 4; // version de l'analyse (« v » dans fit.ts) : une sortie plus ancienne est relue
 const SPORTS: [RegExp, string][] = [
   [/cycling|biking|bmx|ride|cyclocross/, "Vélo"], [/running|run$/, "Course"], [/swimming/, "Natation"],
   [/walking/, "Marche"], [/hiking|mountaineering/, "Randonnée"], [/strength/, "Musculation"], [/ski|snow/, "Ski"],
@@ -80,7 +80,7 @@ async function synchroniser(user_id: string, ftp: number | null, etat: { decalag
     const neuf = lignes.filter((l) => !connus.has(Number(l.garmin_id)));
     const maj = lignes.filter((l) => connus.has(Number(l.garmin_id)));
     // Deux envois distincts : une mise à jour ne doit pas remettre l'analyse en attente.
-    if (neuf.length) ok(await db.from("sorties").upsert(neuf.map((l) => ({ ...l, detail_etat: ["Vélo", "Course"].includes(l.sport) ? "attente" : "sans" })), { onConflict: "user_id,garmin_id" }));
+    if (neuf.length) ok(await db.from("sorties").upsert(neuf.map((l) => ({ ...l, detail_etat: "attente" })), { onConflict: "user_id,garmin_id" }));
     if (maj.length) ok(await db.from("sorties").upsert(maj, { onConflict: "user_id,garmin_id" }));
     nouvelles += neuf.length;
   };
@@ -120,9 +120,9 @@ async function synchroniser(user_id: string, ftp: number | null, etat: { decalag
         "application/zip, application/x-zip-compressed, application/octet-stream")).arrayBuffer());
       const f = Object.entries(unzipSync(z)).find(([n]) => /\.fit$/i.test(n));
       if (f) {
-        const { cotes, ...detail } = analyser(f[1], s.sport === "Vélo" ? ftp : null, s.sport);
+        const { cotes, coeur, ...detail } = analyser(f[1], s.sport === "Vélo" ? ftp : null, s.sport);
         await rangerCotes(db, { id: s.id, user_id, d: s.d, sport: s.sport }, cotes, connues);
-        ok(await db.from("sorties").update({ detail, detail_etat: "ok" }).eq("id", s.id));
+        ok(await db.from("sorties").update({ detail, coeur, detail_etat: "ok" }).eq("id", s.id));
       } else ok(await db.from("sorties").update({ detail_etat: "sans" }).eq("id", s.id));
       analysees++;
     } catch (e) {

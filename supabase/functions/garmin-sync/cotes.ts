@@ -1,7 +1,7 @@
 // Repère les côtes d'une sortie avec l'altitude et la distance, et ce que la personne y a fait.
 // La position ne sert qu'à reconnaître une même côte d'une sortie à l'autre : on en tire l'écart entre
 // le pied et le sommet (tant de mètres vers l'est, tant vers le nord). Le lieu lui-même n'est jamais gardé.
-export type Point = { w: number; alt: number | null; cad: number; v: number; km: number | null; la?: number; lo?: number };
+export type Point = { w: number; alt: number | null; cad: number; v: number; km: number | null; la?: number; lo?: number; fc?: number; os?: number; cs?: number; pl?: number };
 export type Cote = {
   k: number; km: number; dplus: number; pente: number; pmax: number; s: number; w: number | null; np: number | null; cad: number | null; vam: number;
   w1: number | null; w2: number | null; kj: number; alt: number; e: number[] | null; f: number[]; tr: number[];

@@ -1,7 +1,9 @@
 // Lecture d'un fichier FIT et calcul de l'analyse de puissance.
-// La fréquence cardiaque n'est volontairement jamais utilisée. La position sert seulement à reconnaître les côtes (voir cotes.ts) et n'est pas gardée.
+// La fréquence cardiaque sort à part (« coeur ») : elle est rangée dans sa propre colonne et ne part jamais à l'IA.
+// La position sert seulement à reconnaître les côtes (voir cotes.ts) et n'est pas gardée.
 import { type Cote, cotes, type Point } from "./cotes.ts";
 import { series } from "./series.ts";
+import { type Coeur, mesurerCoeur, mesurerCourse, mesurerNage } from "./mesures.ts";
 
 type Def = { num: number; le: boolean; fields: [number, number, number][]; size: number };
 type Msg = Record<number, number>;
@@ -23,12 +25,12 @@ function value(v: DataView, p: number, size: number, base: number, le: boolean):
   return x === bad || size !== w ? null : x;
 }
 
-// Résumé de la sortie : date, sport, durées, distance, puissances, cadence, dénivelé.
-const RESUME = [253, 2, 5, 6, 7, 8, 9, 18, 20, 21, 22, 34];
+// Résumé de la sortie : date, sport, durées, distance, puissances, cadence, dénivelé, longueur du bassin.
+const RESUME = [253, 2, 5, 6, 7, 8, 9, 18, 20, 21, 22, 34, 44];
 
-export function lireFit(buf: Uint8Array): { laps: Msg[]; records: Msg[]; sessions: Msg[]; activite: Msg | null } {
+export function lireFit(buf: Uint8Array): { laps: Msg[]; records: Msg[]; sessions: Msg[]; longueurs: Msg[]; activite: Msg | null } {
   const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
-  const laps: Msg[] = [], records: Msg[] = [], sessions: Msg[] = [];
+  const laps: Msg[] = [], records: Msg[] = [], sessions: Msg[] = [], longueurs: Msg[] = [];
   let activite: Msg | null = null;
   let o = 0;
   while (o + 12 <= buf.length) {
@@ -54,7 +56,7 @@ export function lireFit(buf: Uint8Array): { laps: Msg[]; records: Msg[]; session
       const d = defs[h & 0x80 ? (h >> 5) & 3 : h & 0x0f];
       if (!d || p + d.size > end) break;
       const m: Msg = {};
-      const keep = (id: number) => d.num === 19 || d.num === 20 || (d.num === 18 && RESUME.includes(id)) || (d.num === 34 && id === 5);
+      const keep = (id: number) => d.num === 19 || d.num === 20 || d.num === 101 || (d.num === 18 && RESUME.includes(id)) || (d.num === 34 && id === 5);
       let q = p;
       for (const [id, size, base] of d.fields) {
         if (id === 253 || keep(id)) { const x = value(v, q, size, base, d.le); if (x !== null) m[id] = x; }
@@ -62,11 +64,11 @@ export function lireFit(buf: Uint8Array): { laps: Msg[]; records: Msg[]; session
       }
       p += d.size;
       if (h & 0x80) { last += ((h & 0x1f) - (last & 0x1f) + 32) % 32; m[253] = last; } else if (m[253]) last = m[253];
-      if (d.num === 19) laps.push(m); else if (d.num === 18) sessions.push(m); else if (d.num === 34) activite = m; else if (d.num === 20 && m[253]) records.push(m);
+      if (d.num === 19) laps.push(m); else if (d.num === 18) sessions.push(m); else if (d.num === 101) longueurs.push(m); else if (d.num === 34) activite = m; else if (d.num === 20 && m[253]) records.push(m);
     }
     o = end + 2;
   }
-  return { laps, records, sessions, activite };
+  return { laps, records, sessions, longueurs, activite };
 }
 
 export const DUREES = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200];
@@ -142,7 +144,8 @@ function selonPente(pts: Point[]): number[] | null {
 }
 
 export function analyser(buf: Uint8Array, ftp: number | null, sport = "Vélo") {
-  const { laps, records } = lireFit(buf);
+  const { laps, records, sessions, longueurs } = lireFit(buf);
+  const nage = sport === "Natation" && longueurs.length ? mesurerNage(longueurs, sessions[0]?.[44]) : null;
   records.sort((a, b) => a[253] - b[253]);
   // Une valeur par seconde ; plus de 10 s sans point = pause, on coupe.
   const suites: Point[][] = [];
@@ -158,7 +161,7 @@ export function analyser(buf: Uint8Array, ftp: number | null, sport = "Vélo") {
     p = {
       w: w === undefined ? 0 : w < 3000 ? w : p.w,
       alt: alt === undefined ? p.alt : alt / 5 - 500,
-      cad: r[4] ?? 0, v: v === undefined ? 0 : v / 1000 * 3.6, la: r[0], lo: r[1],
+      cad: r[4] ?? 0, v: v === undefined ? 0 : v / 1000 * 3.6, la: r[0], lo: r[1], fc: r[3], os: r[39], cs: r[41] === undefined ? undefined : r[41] / 10, pl: r[85] === undefined ? undefined : r[85] / 10,
       km: r[5] === undefined ? p.km : r[5] / 1e5,
     };
     suite.push(p);
@@ -172,7 +175,7 @@ export function analyser(buf: Uint8Array, ftp: number | null, sport = "Vélo") {
 
   const pts = suites.flat(), w = pts.map((x) => x.w), v = pts.map((x) => x.v);
   const puissance = vus >= 60 && w.length >= 60 && w.some((x) => x > 0);
-  if (pts.length < 60) return { v: 3, puissance: false as const, tours, cotes: [] as Cote[] };
+  if (pts.length < 60) return { v: 4, puissance: false as const, tours, cotes: [] as Cote[], coeur: null as Coeur | null, ...(nage ? { nage, blocs: nage.blocs } : {}) };
 
   // Courbes réduites à 200 points au plus.
   const pas = Math.max(5, Math.ceil(pts.length / 200));
@@ -188,11 +191,12 @@ export function analyser(buf: Uint8Array, ftp: number | null, sport = "Vélo") {
 
   const cad = pts.map((x) => x.cad).filter((x) => x > 0);
   const commun = {
-    v: 3, s: pts.length, pas, courbe, tours, cotes: cotes(pts, puissance, normalisee),
+    v: 4, s: pts.length, pas, courbe, tours, cotes: ["Vélo", "Course"].includes(sport) ? cotes(pts, puissance, normalisee) : [] as Cote[],
+    coeur: mesurerCoeur(pts, pas, puissance, sport === "Course"), ...(sport === "Course" ? { course: mesurerCourse(pts) } : {}), ...(nage ? { nage } : {}),
     series: series(tours, w, pts.map((x) => x.cad), puissance ? ftp : null, sport === "Course"),
     cad: cad.length ? Math.round(moy(cad)) : null, vmax: arr(v.reduce((a, b) => Math.max(a, b), 0), 1) || null,
   };
-  if (!puissance) return { ...commun, puissance: false as const, blocs: courbe.v ? enBlocs(v.map((x) => x * 10)) : null };
+  if (!puissance) return { ...commun, puissance: false as const, blocs: nage ? nage.blocs : courbe.v ? enBlocs(v.map((x) => x * 10)) : null };
 
   const np = normalisee(w), m = moy(w);
   const best: Record<string, number> = {};
