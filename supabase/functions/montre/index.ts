@@ -16,8 +16,8 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const CLIENT = Deno.env.get("INTERVALS_CLIENT_ID")?.trim() || "3099";
 let code_: string | undefined = Deno.env.get("INTERVALS_CLIENT_SECRET")?.trim();
 const codeAppli = async () => code_ ||= (ok(await db.rpc("montre_code_application")) as string | null) ?? undefined;
-// À passer à true quand intervals.icu a accepté l'application : avant, leur page d'accord refuse tout le monde.
-const ACCEPTEE = false;
+// Application acceptée par intervals.icu le 1er janvier 2027. À remettre à false pour fermer la liaison.
+const ACCEPTEE = true;
 const ouvert = async () => (ACCEPTEE || ICU !== "https://intervals.icu") && !!await codeAppli();
 const echanger = async (code: string) => fetch(ICU + "/api/oauth/token", { method: "POST", body: new URLSearchParams({ client_id: CLIENT, client_secret: await codeAppli() ?? "", code }), signal: AbortSignal.timeout(30000) });
 const PORTEES = "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE";
