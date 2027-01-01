@@ -18,7 +18,12 @@ let code_: string | undefined = Deno.env.get("INTERVALS_CLIENT_SECRET")?.trim();
 const codeAppli = async () => code_ ||= (ok(await db.rpc("montre_code_application")) as string | null) ?? undefined;
 // Application acceptée par intervals.icu le 1er janvier 2027. À remettre à false pour fermer la liaison.
 const ACCEPTEE = true;
-const ouvert = async () => (ACCEPTEE || ICU !== "https://intervals.icu") && !!await codeAppli();
+const RETOUR = `${Deno.env.get("SUPABASE_URL")}/functions/v1/montre`;
+// Leur page d'accord refuse une adresse de retour absente de la fiche de l'application : on le vérifie avant d'y envoyer quelqu'un.
+let adresseOk = false;
+const adresse = async () => adresseOk ||= await fetch(`${ICU}/api/oauth/app-for-auth?${new URLSearchParams({ client_id: CLIENT, scope: PORTEES, redirect_uri: RETOUR })}`, { signal: AbortSignal.timeout(8000) })
+  .then(async (r) => { await r.body?.cancel(); if (!r.ok) console.error("adresse de retour", r.status); return r.ok; }).catch(() => false);
+const ouvert = async () => ACCEPTEE && !!await codeAppli() && await adresse();
 const echanger = async (code: string) => fetch(ICU + "/api/oauth/token", { method: "POST", body: new URLSearchParams({ client_id: CLIENT, client_secret: await codeAppli() ?? "", code }), signal: AbortSignal.timeout(30000) });
 const PORTEES = "ACTIVITY:READ,WELLNESS:READ,CALENDAR:WRITE,SETTINGS:WRITE";
 const JOURS = 14, FICHIERS = 5;
@@ -161,10 +166,10 @@ Deno.serve(async (req) => {
   const { action, athlete } = await req.json().catch(() => ({}));
   try {
     if (action === "lien") {
-      if (!await ouvert()) return json({ erreur: "La liaison n'est pas encore ouverte : Carnet attend l'accord d'intervals.icu." }, 409);
+      if (!await ouvert()) return json({ erreur: "La liaison n'est pas encore ouverte. Réessaie un peu plus tard." }, 409);
       const etat = ok(await db.rpc("montre_etat_creer", { p_user: moi }));
       if (!etat) return json({ erreur: "Ce compte ne peut pas être relié ici." }, 409);
-      const q = new URLSearchParams({ client_id: CLIENT, redirect_uri: `${Deno.env.get("SUPABASE_URL")}/functions/v1/montre`, scope: PORTEES, state: etat });
+      const q = new URLSearchParams({ client_id: CLIENT, redirect_uri: RETOUR, scope: PORTEES, state: etat });
       return json({ url: `${ICU}/oauth/authorize?${q}` });
     }
     if (action === "ouvert") return json({ ouvert: await ouvert() });
