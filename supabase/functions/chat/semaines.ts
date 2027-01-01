@@ -276,7 +276,7 @@ export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: str
     if (nouveau && semaine.some((x) => x.modele === "course_marche")) kMarche++;
     sortie.push(...semaine.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : +estDure(y) - +estDure(x)));
     const dur = semaine.filter((x) => qualite(x) || x.modele === "test"), lg = semaine.find(estLongue);
-    lignes.push(`- **Semaine du ${Number(lundi.slice(8))}${allege && !apres ? ", allégée" : ""}** : ${[...dur.map((x) => `${x.titre.replace(/^(VO2|FTP)|^./, (m) => m.length > 1 ? m : m.toLowerCase())} ${jourLong(x.d)}`), ...(lg ? [`longue de ${heures(total(lg.blocs))} ${jourLong(lg.d)}`] : [])].join(", ") || "que du facile"}${semaine.length > dur.length + (lg ? 1 : 0) && (dur.length || lg) ? ", le reste facile" : ""}.`);
+    lignes.push(`- **Semaine du ${Number(lundi.slice(8))}${allege && !apres ? ", allégée" : ""}** : ${[...dur.map((x) => `${x.titre.replace(/^(VO2|FTP)|^./, (m) => m.length > 1 ? m : m.toLowerCase())} ${jourLong(x.d)}`), ...(lg ? [`longue de ${heures(total(lg.blocs))} ${jourLong(lg.d)}`] : [])].join(", ") || (fixes.length ? "du facile en plus de ce qui est déjà prévu" : "que du facile")}${semaine.length > dur.length + (lg ? 1 : 0) && (dur.length || lg) ? ", le reste facile" : ""}.`);
   }
   if (!sortie.length) throw new Error(garde.length ? "tous les jours de cette période ont déjà une séance : mets « remplacer » si le coach veut refaire ces semaines, sinon choisis une autre date de début" : "aucun jour disponible sur cette période : demande au coach quels jours utiliser");
 
@@ -291,7 +291,7 @@ export function planifier(c: Cadre, a: Athlete): { seances: Seance[]; texte: str
   if (presse && !aPied && !nouveau && vus.size) l.push("- **Peu de temps** : chaque séance compte, donc moins de facile et un peu plus de rythme.");
   if (!sports.includes("Musculation") && n > 1 && !affute) l.push(`- **Renforcement** : une ou deux fois 35 min par semaine aident vraiment${sports.includes("Vélo") && sports.includes("Course") ? ", à vélo comme à pied" : ""}. Demande-le-moi et je l'ajoute.`);
   if (capee) l.push("- Je suis resté dans les **disponibilités** indiquées par l'athlète. Elles limitent le volume : dis-moi si on peut les dépasser.");
-  if (garde.length) l.push(`- J'ai gardé ${garde.length === 1 ? "la séance déjà prévue" : `les ${garde.length} séances déjà prévues`} et construit autour.`);
+  if (garde.length) l.push(`- J'ai gardé ${garde.length === 1 ? "la séance déjà prévue" : `les ${garde.length} séances déjà prévues`} et construit autour. Dis « refais ces semaines » pour repartir de zéro.`);
   if (a.douleur) l.push("- Une **douleur** est notée récemment : pas d'intensité en course, à toi de voir s'il faut alléger encore.");
   for (const x of notes) l.push("- " + x);
   return { seances: sortie, texte: l.join("\n"), bref: lignes.join("\n") };

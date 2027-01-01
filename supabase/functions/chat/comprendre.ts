@@ -9,9 +9,9 @@ export type Ordre = { d: string; type: string | null; sport: string | null; min:
 // Ce qui change dans le cadre des semaines à construire. null : pas dit.
 export type Demande = {
   par: number | null; parPlus: number; dures: number | null; duresPlus: number; faciles: number | null; accents: string[]; exclure: string[]; charge: number; douce: boolean;
-  heures: number | null; longueMax: number | null; longuePlus: number; seule: string | null; semaines: number | null; debut: string | null; jours: number[]; sports: string[]; plan: boolean;
+  heures: number | null; longueMax: number | null; longuePlus: number; seule: string | null; semaines: number | null; debut: string | null; jours: number[]; repos: number[]; sports: string[]; plan: boolean;
 };
-export type Lecture = { ordres: Ordre[]; vides: [string, string][]; retirer: string[]; retirerType: string[]; bouger: { de: string | null; type: string | null; a: string }[]; echange: [string, string][]; doser: { d: string; sens: number; plus: number }[]; demande: Demande; allure: number | null; reste: string[]; sur: boolean; rien: boolean };
+export type Lecture = { ordres: Ordre[]; vides: [string, string][]; retirer: string[]; retirerType: string[]; bouger: { de: string | null; type: string | null; a: string }[]; echange: [string, string][]; doser: { d: string; sens: number; plus: number }[]; indispo: { d: string; chaque: boolean }[]; demande: Demande; allure: number | null; reste: string[]; sur: boolean; rien: boolean };
 
 const sansAccent = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’‘`´]/g, "'").replace(/œ/g, "oe");
 const MOTS: Record<string, number> = { deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6, sept: 7, huit: 8, neuf: 9, dix: 10, douze: 12, quinze: 15, vingt: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60 };
@@ -52,6 +52,9 @@ const FORMES: [string, string][] = [
   ["date", `(\\d{1,2})(?:er)? (${MOIS})`],
   ["demain", "apres[- ]demain|demain|aujourd'hui|ce (?:soir|midi|matin)"],
   ["par", `(?:que |seulement |uniquement |juste )?${NOMBRE} (?:petites? )?${SEANCES}(?: (?:de course(?: a pied)?|a pied|de velo|de sport))?(?: (?:par|la|chaque|/) ?semaine)(?: (?:maxi?|maximum|seulement))?|(?:que |seulement |uniquement |juste )?${NOMBRE} (?:seances?|entrainements?)(?! (?:de |d'|en )?(?:${TYPES.map(([, r]) => r).join("|")})\\b)`],
+  // « Il ne peut pas le jeudi », « pas dispo mardi », « il est fatigué », « il revient de vacances ».
+  ["indispo", `(?:(?:il |elle |on |ca )?(?:ne )?(?:peut|pourra) (?:pas|plus)|(?:il |elle )?(?:n'est |n'a |ne sera |est |sera )?(?:pas|plus) (?:dispo(?:nible)?|libre|le temps|possible)|(?:il |elle )?(?:est |sera )?(?:indispo(?:nible)?|occupee?|absente?))(?: (?:du tout|s'entrainer|courir|rouler|venir))*(?= (?:le |les |ce |tous les |chaque )?(?:${JOURS.join("|")}|demain|aujourd)| ?[.,;!\\n]| ?$)`],
+  ["fatigue", "(?:(?:il|elle) )?(?:(?:est|a|revient|rentre|reprend|sort|se sent) )?(?:(?:tres|un peu|bien|assez|encore) )*(?:fatiguee?|crevee?|epuisee?|(?:peu|mal) dormi|de vacances|(?:de|apres une?) (?:coupure|pause|arret))"],
   ["toutes", "(?:par|chaque|toutes les|a chaque|les 2) semaines?"],
   ["heures", "(\\d{1,2})(?:[.,](5))? ?(?:h|heures?)(?: de sport| d'entrainement)? (?:par|la|/) ?semaine"],
   ["reps", "(\\d{1,2}) ?(?:x|\\*|fois) ?(?!par|la)(\\d{1,3}(?:[.,]\\d)?) ?(minutes?|mins?|mn|'|secondes?|sec|s\\b|metres?|m\\b|km)?"],
@@ -95,8 +98,8 @@ const DUR = new Set(["vo2", "vo2_court", "seuil", "tempo", "fractionne", "cotes"
 
 // base : les séances dont on parle (proposition en attente, sinon le plan) ; semaines : combien de semaines elle couvre au plus.
 export function lire(texte: string, auj: string, base: { d: string; sport: string }[] = [], nbSemaines: number | null = null): Lecture {
-  const jetons = decouper(simple(texte).replace(new RegExp(`\\b(${JOURS.join("|")}),? (\\d{1,2}) min,? (?=\\d{1,3} ?(?:min|h)\\b)`, "g"), (m, j, n) => { for (let k = 0; k < 28; k++) if (Number(plus(auj, k).slice(8)) === Number(n) && JOURS[numJour(plus(auj, k))] === j) return `${j} ${n}, `; return m; })), cette = lundiDe(auj), dem: Demande = { par: null, parPlus: 0, dures: null, duresPlus: 0, faciles: null, accents: [], exclure: [], charge: 0, douce: false, heures: null, longueMax: null, longuePlus: 0, seule: null, semaines: null, debut: null, jours: [], sports: [], plan: false };
-  const L: Lecture = { ordres: [], vides: [], retirer: [], retirerType: [], bouger: [], echange: [], doser: [], demande: dem, allure: null, reste: [], sur: false, rien: false };
+  const jetons = decouper(simple(texte).replace(new RegExp(`\\b(${JOURS.join("|")}),? (\\d{1,2}) min,? (?=\\d{1,3} ?(?:min|h)\\b)`, "g"), (m, j, n) => { for (let k = 0; k < 28; k++) if (Number(plus(auj, k).slice(8)) === Number(n) && JOURS[numJour(plus(auj, k))] === j) return `${j} ${n}, `; return m; })), cette = lundiDe(auj), dem: Demande = { par: null, parPlus: 0, dures: null, duresPlus: 0, faciles: null, accents: [], exclure: [], charge: 0, douce: false, heures: null, longueMax: null, longuePlus: 0, seule: null, semaines: null, debut: null, jours: [], repos: [], sports: [], plan: false };
+  const L: Lecture = { ordres: [], vides: [], retirer: [], retirerType: [], bouger: [], echange: [], doser: [], indispo: [], demande: dem, allure: null, reste: [], sur: false, rien: false };
   let doute = false;
   const futures = base.filter((x) => x.d >= auj).map((x) => x.d).sort(), debutBase = futures.find((d) => lundiDe(d) > cette) ?? futures[0];
   // La première semaine du plan dont on parle.
@@ -117,7 +120,8 @@ export function lire(texte: string, auj: string, base: { d: string; sport: strin
     if (/prochain|qui vient/.test(j.t) && !semDite) { const d = plus(auj, ((cible - numJour(auj) + 7) % 7) || 7); sem = lundiDe(d); dernier = d; return d; }
     if (sem === null) { // Premier jour cité : dans le plan dont on parle, sinon le prochain jour de ce nom.
       const proche = plus(auj, ((cible - numJour(auj) + 7) % 7) || 7);
-      sem = base.some((x) => x.d === proche && x.d > auj) ? lundiDe(proche) : debutBase || vide0 ? semaine1 : lundiDe(proche);
+      const connu = futures.find((d) => d > auj && numJour(d) === cible);
+      sem = connu ? lundiDe(connu) : debutBase || vide0 ? semaine1 : lundiDe(proche);
       if (plus(sem, rang) <= auj) sem = plus(sem, 7);
     } else if (dernier && (!semDite || duree || pris.size > 1 && !/\b(?:plutot|finalement|en fait|corrige)\b/.test(simple(texte)))) {
       const d = plus(sem, rang), suite = plus(sem, 7);
@@ -130,12 +134,13 @@ export function lire(texte: string, auj: string, base: { d: string; sport: strin
   };
 
   // Un morceau de phrase : des jours et ce qu'on y met.
-  type Bout = { jours: string[]; type: string | null; sport: string | null; ht: boolean; min: number | null; km: number | null; reps: [number, number] | null; n: number; neg: boolean; ref: string | null; oter: boolean; bouge: boolean; change: boolean; avant: boolean; semaine: string | null; debutSem: boolean; sens: number; plus: number };
-  const neuf = (): Bout => ({ jours: [], type: null, sport: null, ht: false, min: null, km: null, reps: null, n: 0, neg: false, ref: null, oter: false, bouge: false, change: false, avant: false, semaine: null, debutSem: false, sens: 0, plus: 0 });
+  type Bout = { jours: string[]; type: string | null; sport: string | null; ht: boolean; min: number | null; km: number | null; reps: [number, number] | null; n: number; neg: boolean; ref: string | null; oter: boolean; bouge: boolean; change: boolean; avant: boolean; semaine: string | null; debutSem: boolean; sens: number; plus: number; indispo: 0 | 1 | 2 };
+  const neuf = (): Bout => ({ jours: [], type: null, sport: null, ht: false, min: null, km: null, reps: null, n: 0, neg: false, ref: null, oter: false, bouge: false, change: false, avant: false, semaine: null, debutSem: false, sens: 0, plus: 0, indispo: 0 });
   let b = neuf(), memeJour: string[] = [], dureeLibre = false;
   const libres: { type: string; n: number; neg: boolean; sem: string | null }[] = [], joursSeuls: string[] = [];
   const fermer = () => {
     const x = b; b = neuf();
+    if (x.indispo) { if (x.jours.length && !x.type && !x.min) { for (const d of x.jours) { L.indispo.push({ d, chaque: x.indispo === 2 }); if (x.indispo === 2) dem.repos.push(numJour(d)); } } else doute = true; return; }
     if (x.bouge && x.jours.length) { const a = x.ref ? x.jours[0] : x.jours.at(-1)!, de = x.ref ?? (x.jours.length > 1 ? x.jours[0] : null); if (!de && !x.type) doute = true; else L.bouger.push({ de, type: de ? null : x.type, a }); pris.add(a); return; }
     if (x.change) { if (x.jours.length === 2) L.echange.push([x.jours[0], x.jours[1]]); else doute = true; return; }
     if (x.oter) { if (x.jours.length) L.retirer.push(...x.jours); else if (x.type) L.retirerType.push(x.type); else if (x.semaine) { L.vides.push([x.semaine < auj ? auj : x.semaine, plus(x.semaine, 6)]); sem = null; semDite = false; dernier = null; } else doute = true; return; }
@@ -161,7 +166,7 @@ export function lire(texte: string, auj: string, base: { d: string; sport: strin
       pris.add(d);
     }
   };
-  let compte = 0, neg = false, semCourante: string | null = null, etNeg = false;
+  let fatigue = false, compte = 0, neg = false, semCourante: string | null = null, etNeg = false;
   for (let i = 0; i < jetons.length; i++) {
     const j = jetons[i], k = j.k, suiv = jetons[i + 1];
     if (k === "fin") { memeJour = []; fermer(); neg = etNeg = false; compte = 0; continue; }
@@ -179,8 +184,10 @@ export function lire(texte: string, auj: string, base: { d: string; sport: strin
       sems.add(cible);
       sem = semCourante = cible; semDite = true; dernier = null; b.semaine = cible; continue;
     }
-    if (k === "nbSem") { const n = nb(j.m[1]); if (n) dem.semaines = n; dem.plan = true; if (/semaine\b/.test(j.t) && !n) dem.debut ??= plus(cette, 7); continue; }
+    if (k === "nbSem") { const n = nb(j.m[1]); if (n) dem.semaines = n; dem.plan = true; if (suiv?.k === "t:endurance" && /^(?:tranquille|facile|cool)/.test(suiv.t)) { dem.douce = true; dem.charge--; i++; } if (/semaine\b/.test(j.t) && !n) dem.debut ??= plus(cette, 7); continue; }
     if (k === "toutes" || k === "semX") continue;
+    if (k === "indispo") { if (b.type || b.min || b.oter || b.bouge || b.change || b.jours.length > 1) fermer(); b.indispo = b.jours.length && /^(?:le|les|chaque)$/.test(jetons[i - 2]?.t ?? "") ? 2 : 1; continue; }
+    if (k === "fatigue") { fatigue = true; continue; }
     if (k === "plan") { dem.plan = true; continue; }
     if (k === "allure") { L.allure = Number(j.m[1]) * 60 + Number(j.m[2]); continue; }
     if (k === "longueur") { const t = j.t; if (j.m[3]) { dem.longueMax = Math.max(30, Number(j.m[3]) * 60 + Number(j.m[4] ?? 0) - 15); } else if (/max|pas plus|jusqu/.test(t)) b.type = "longue"; else dem.longuePlus = /plus courte|moins|trop longue|raccourcis/.test(t) ? -1 : 1; continue; }
@@ -203,8 +210,10 @@ export function lire(texte: string, auj: string, base: { d: string; sport: strin
       const avantMot = jetons[i - 1]?.t ?? "", ref = /^(du|de)$/.test(avantMot) && (b.bouge && !b.jours.length || b.jours.length > 0 && garde && jetons.slice(Math.max(0, i - 6), i).some((x) => /^(seances?|sorties?|celle|entrainement)$/.test(x.t)) || b.jours.length > 0 && jetons[i - 2]?.t === "celle");
       if (ref) { const s0: string | null = sem, d0: string | null = dernier, x: string | null = dateDe(j); if (x) b.ref = x; sem = s0 ?? sem; dernier = d0 ?? dernier; neg = false; continue; }
       if (b.jours.length && garde && !b.bouge && !b.change) { memeJour = []; fermer(); }
+      if (b.indispo && b.jours.length && jetons[/^(?:le|les|chaque)$/.test(jetons[i - 1]?.t ?? "") ? i - 2 : i - 1]?.k !== "et") fermer();
       const d = dateDe(j);
       if (d) b.jours.push(d);
+      if (b.indispo && (/^(?:le|les|chaque)$/.test(jetons[i - 1]?.t ?? "") && !j.m[1] || /s$/.test(j.t.split(" ")[0]) )) b.indispo = 2;
       if (neg) b.neg = true;
       continue;
     }
@@ -234,6 +243,7 @@ export function lire(texte: string, auj: string, base: { d: string; sport: strin
   }
   fermer();
 
+  if (fatigue) { if (dem.plan || dem.charge) dem.douce = true; else doute = true; }
   // Les types cités sans jour décrivent la semaine : « 2 endurances et une séance seuil », « pas de VO2 ».
   const negs = libres.filter((x) => x.neg), oui = libres.filter((x) => !x.neg);
   if (negs.length > 1) dem.dures = 1; // « pas du seuil et de la VO2 » : pas les deux
@@ -261,10 +271,10 @@ export function lire(texte: string, auj: string, base: { d: string; sport: strin
   // « Allège sa semaine » : la première qui a des séances.
   if (!sems.size && !dem.seule && !dem.plan && !dem.semaines && dem.charge && futures.length && jetons.some((x) => x.k === "semX")) dem.seule = lundiDe(futures[0]);
   const cadre = dem.par !== null || dem.heures || dem.parPlus || dem.dures !== null || dem.duresPlus || dem.accents.length || dem.exclure.length || dem.charge || dem.douce || dem.longueMax || dem.longuePlus || dem.semaines || dem.debut || dem.jours.length || dem.plan || libres.length;
-  L.rien = !(L.ordres.length || L.vides.length || L.retirer.length || L.retirerType.length || L.bouger.length || L.echange.length || L.doser.length || cadre);
+  L.rien = !(L.ordres.length || L.vides.length || L.retirer.length || L.retirerType.length || L.bouger.length || L.echange.length || L.doser.length || L.indispo.length || cadre);
   // Ce qui est raconté (« il a fait 40 min mardi ») ou demandé (« c'est trop dur pour lui ? ») ne change rien au plan.
   const s = simple(texte);
-  if (/\b(?:ai|a|ont) (?:(?:deja|bien|pas|tout|mal|trop|rien|encore) )*(?:fait|couru|roule|nage|rate|manque|loupe|saute|termine|fini|trouve|eu|dormi|zappe|souffert)\b|\bhier\b|\b(?:etait|etaient)\b/.test(s)) L.rien = true;
+  if (/\b(?:ai|a|ont) (?:(?:deja|bien|pas|tout|mal|trop|rien|encore) )*(?:fait|couru|roule|nage|rate|manque|loupe|saute|termine|fini|trouve|eu|zappe|souffert)\b|\bhier\b|\b(?:etait|etaient)\b/.test(s)) L.rien = true;
   const question = /\?\s*$/.test(s) && !/\b(?:tu (?:peux|pourrais|saurais|sais)|(?:peux|pourrais|sais)[- ]tu)\b/.test(s) && !/(?:\bok|d'accord|ca (?:va|marche)|stp|s'il te plait|hein|non) ?\?\s*$/.test(s);
   L.sur = !L.rien && !question && !doute && !L.reste.length && !/\b(pourquoi|comment|combien|quel(?:le)?s?|est-ce|qu'est|analyse|bilan|le point)\b/.test(simple(texte));
   return L;

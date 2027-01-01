@@ -255,6 +255,8 @@ Deno.serve(async (req) => {
     dire({ c: conversation });
     try {
       let reponse = "", proposition: Seance[] | null = null, cadreGarde: Cadre | null = null, retenu = false, revu = false;
+      // Des semaines entières sans séance dictée : le planificateur les construit, l'IA ne fait que donner le cadre.
+      const entier = !!athlete && !!lecture && !lecture.rien && lecture.demande.plan && !lecture.ordres.length && !lecture.bouger.length;
       const attendu = role === "seul" && veutUnPlan(texte), controle = !!athlete || attendu;
       let secours: { l: Seance[]; dit: string; doutes: string[] } | null = null;
       let retour: { id: number; d: string; ressenti: string; texte: string } | null = null;
@@ -304,7 +306,7 @@ Deno.serve(async (req) => {
         // Quand un plan est attendu, le texte n'est montré qu'une fois contrôlé.
         let m;
         try {
-          m = await demander(cle, messages, outils(role), controle ? () => {} : ajouter, !!athlete);
+          m = await demander(cle, messages, entier ? outils(role).filter((o) => o.name !== "proposer_plan") : outils(role), controle ? () => {} : ajouter, !!athlete);
         } catch (e) {
           if (!secours) throw e;
           // La correction n'a pas pu se faire (limite gratuite) : le coach reçoit la première version, avec ce qui est à vérifier.
@@ -366,7 +368,7 @@ Deno.serve(async (req) => {
             // Des semaines complètes : tout est construit par le code, l'IA n'a donné que le cadre.
             // Ce que l'IA a donné, puis ce qui avait déjà été corrigé ou retenu, puis ce que le message dit clairement.
             const k0 = cadre(x, texte, lu!.pratiques), avant = lu!.proposition?.length ? lu!.cadre : null, h = habitudes(lu!, aujourdhui());
-            let k: Cadre = { ...k0, parSemaine: k0.parSemaine ?? (avant ? avant.parSemaine : h.par), dures: k0.dures ?? (k0.parSemaine ? null : avant ? avant.dures ?? null : h.dures), exclure: [...new Set([...k0.exclure, ...(avant?.exclure ?? h.exclure)])].filter((a) => !k0.accents.includes(a)), longueMax: k0.longueMax ?? avant?.longueMax ?? null, longuePlus: avant?.longuePlus ?? 0, charge: (avant?.charge ?? 0) + (k0.charge ?? 0), douce: avant?.douce, jours: avant?.jours ?? (h.jours.length ? h.jours : undefined) };
+            let k: Cadre = { ...k0, parSemaine: k0.parSemaine ?? (avant ? avant.parSemaine : h.par), dures: k0.dures ?? (k0.parSemaine ? null : avant ? avant.dures ?? null : h.dures), exclure: [...new Set([...k0.exclure, ...(avant?.exclure ?? h.exclure)])].filter((a) => !k0.accents.includes(a)), longueMax: k0.longueMax ?? avant?.longueMax ?? null, longuePlus: avant?.longuePlus ?? 0, charge: (avant?.charge ?? 0) + (k0.charge ?? 0), douce: avant?.douce, repos: [...new Set([...k0.repos, ...(avant?.repos ?? h.repos)])], jours: avant?.jours ?? (h.jours.length ? h.jours : undefined) };
             if (lecture && !lecture.rien) { const d = lecture.demande, sports = k.sports; k = { ...corriger(k, { ...d, charge: k0.charge ? 0 : d.charge }, null, null, texte), sports, debut: k.debut, semaines: k.semaines }; }
             k.sansFractionne = [...new Set([...k.sansFractionne, ...sansFractionne(dites)])];
             const dit = await noter(x);

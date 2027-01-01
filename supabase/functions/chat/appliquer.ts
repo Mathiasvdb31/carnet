@@ -19,7 +19,7 @@ const famille = (s: Seance): string | null => {
 const memeType = (s: Seance, type: string) => { const f = famille(s); return type === "fractionne" ? qualite(s) : f === ({ vo2_court: "vo2", cotes: "montees", progressif: "tempo", recup: "endurance" } as Record<string, string>)[type] || f === type; };
 
 // Ce qui a été retenu sur l'athlète, ou la méthode générale du coach : « Séances par semaine : 3, dont 1 dure ».
-export type Habitudes = { par: number | null; dures: number | null; exclure: string[]; jours: number[] };
+export type Habitudes = { par: number | null; dures: number | null; exclure: string[]; jours: number[]; repos: number[] };
 
 // Le sport dont on parle quand il n'est pas dit.
 function sportDe(lu: Lu, base: Seance[]): string | null {
@@ -70,6 +70,7 @@ export function corriger(k: Cadre, d: Demande, parAvant: number | null, duresAva
     dures: d.dures ?? (d.duresPlus ? Math.max(0, (k.dures ?? duresAvant ?? 1) + d.duresPlus) : change ? null : k.dures ?? null),
     charge: Math.max(-3, Math.min(3, (k.charge ?? 0) + d.charge)), douce: k.douce || d.douce, longueMax: d.longueMax ?? k.longueMax ?? null, longuePlus: d.longueMax ? 0 : (k.longuePlus ?? 0) + d.longuePlus,
     jours: d.jours.length ? d.jours : change ? undefined : k.jours, doublettes: k.doublettes && !d.par, sports: d.sports.length ? (/\baussi\b|en plus|ajoute/i.test(texte) ? [...new Set([...k.sports, ...d.sports])] : [...new Set(d.sports)]) : k.sports,
+    repos: [...new Set([...k.repos, ...d.repos])],
     remplacer: k.remplacer || /\brefai[st]|recommence|\bremplace/i.test(texte),
   };
 }
@@ -101,7 +102,8 @@ export function agir(L: Lecture, lu: Lu, auj: string, texte: string, habitudes: 
   const faits: string[] = [];
   if (coach && d.par !== null) faits.push(`Séances par semaine : ${d.par}${d.dures !== null ? `, dont ${d.dures} dure${d.dures > 1 ? "s" : ""}` : ""}`);
   if (coach && d.jours.length) faits.push(`Jours d'entraînement : ${listeFr(d.jours.map((j) => ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"][j]))}`);
-  const sport = sportDe(lu, attente.length ? attente : plan), precis = L.ordres.length || L.retirer.length || L.retirerType.length || L.bouger.length || L.echange.length || L.doser.length || L.vides.length && !attente.length && !d.plan;
+  if (coach && d.repos.length) faits.push(...[...new Set(d.repos)].map((j) => `Pas disponible : le ${["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"][j]}`));
+  const sport = sportDe(lu, attente.length ? attente : plan), precis = L.ordres.length || L.retirer.length || L.retirerType.length || L.bouger.length || L.echange.length || L.doser.length || L.indispo.length && !d.plan || L.vides.length && !attente.length && !d.plan;
 
   // ---- Des séances précises ----
   if (precis || L.vides.length) {
@@ -122,6 +124,19 @@ export function agir(L: Lecture, lu: Lu, auj: string, texte: string, habitudes: 
       const la = du(a); enleve(source!); enleve(a);
       l.push(...s.map((x) => ({ ...x, d: a })), ...la.map((x) => ({ ...x, d: source! })));
       notes.push(la.length ? `${s[0].titre} passe ${date(a)}, et ${la[0].titre} prend sa place ${date(source!)}` : `${s[0].titre} passe du ${date(source!)} au ${date(a)}`);
+    }
+    // « Il ne peut pas jeudi » : la séance change de jour, dans la même semaine, loin des autres dures.
+    for (const { d: q, chaque } of L.indispo) {
+      const source = attente.length ? l : plan, pas = new Set(L.indispo.map((x) => x.chaque ? numJour(x.d) : -1)), jours = [...new Set(source.filter((s) => s.sport !== "Repos" && (chaque ? numJour(s.d) === numJour(q) : s.d === q)).map((s) => s.d))].sort();
+      if (!jours.length) { notes.push(`Rien n'est prévu ${chaque ? `le ${jourLong(q)}` : date(q)}, il n'y a rien à déplacer${chaque && coach ? ". C'est noté pour la suite" : ""}`); continue; }
+      for (const j of jours) {
+        const s = du(j), dure = s.some(qualite), longue = s.some((x) => famille(x) === "longue"), occupe = (x: string) => du(x).filter((y) => y.sport !== "Repos"), w = lundiDe(j);
+        const libres = [0, 1, 2, 3, 4, 5, 6].map((n) => plus(w, n)).filter((x) => x > auj && x !== j && !occupe(x).length && !pas.has(numJour(x)) && !L.indispo.some((y) => y.d === x) && (lu.dispos.get(x) ?? 999) >= Math.min(...s.map((y) => total(y.blocs))));
+        const cout = (x: string) => Math.abs((Date.parse(x) - Date.parse(j)) / 864e5) + [plus(x, -1), plus(x, 1)].reduce((a, v) => { const y = v === j ? [] : occupe(v); return a + (y.some(qualite) ? dure ? 10 : longue ? 3 : 0 : y.some((z) => famille(z) === "longue") ? dure ? 4 : 1 : 0); }, 0) + (longue && ![0, 6].includes(numJour(x)) ? 4 : 0);
+        const a = libres.sort((x, y) => cout(x) - cout(y))[0];
+        enleve(j);
+        if (a) { l.push(...s.map((x) => ({ ...x, d: a }))); vider.delete(a); notes.push(`${s.map((x) => x.titre).join(" et ")} passe du ${date(j)} au ${date(a)}`); } else notes.push(`${s.map((x) => x.titre).join(" et ")} (${date(j)}) : aucun autre jour libre cette semaine-là, je l'ai enlevée`);
+      }
     }
     for (const { d: q, sens, plus: p } of L.doser) {
       const x = du(q);
@@ -167,6 +182,7 @@ export function agir(L: Lecture, lu: Lu, auj: string, texte: string, habitudes: 
         notes.push(`${manque > 1 ? `Les ${manque} semaines suivantes reprennent` : "La semaine suivante reprend"} la même trame${modele.some((s) => famille(s) === "longue") ? ", avec une longue qui gagne 5 min par semaine" : ""}`);
       }
     }
+    if (L.indispo.length && !L.ordres.length && notes.length && notes.every((x) => x.startsWith("Rien n'est prévu"))) return rien(notes.join(". ") + ".");
     for (const q of vider) if (!l.some((s) => s.d === q)) l.push({ d: q, sport: "Repos", titre: "Repos", detail: "", blocs: null });
     if (!l.length) return rien(attente.length ? "Il ne reste aucune séance dans la proposition. Dis-moi ce que tu veux à la place." : "Il n'y avait rien de prévu à enlever.");
     l.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
@@ -180,7 +196,7 @@ export function agir(L: Lecture, lu: Lu, auj: string, texte: string, habitudes: 
   const modif = d.charge || d.parPlus || d.duresPlus || d.longuePlus || d.longueMax || d.exclure.length || d.par !== null || d.dures !== null || d.accents.length || d.faciles !== null || d.jours.length || d.heures || d.sports.length || d.douce || d.debut || d.semaines;
   // Sans proposition en cours, « plus facile » parle du plan déjà mis ; « prépare ses semaines » en construit de nouvelles.
   const relatif = !!(d.charge || d.parPlus || d.duresPlus || d.longuePlus), surPlan = !attente.length && !d.plan && !d.semaines, base = attente.length ? attente : surPlan ? plan.filter((s) => !d.seule || lundiDe(s.d) === d.seule) : [];
-  if (!modif && !d.plan || relatif && !base.length) return null;
+  if (!modif && !d.plan || relatif && !base.length && !d.plan) return null;
   const parBase = (l: Seance[]) => Math.max(0, ...[...new Set(l.map((s) => lundiDe(s.d)))].map((w) => new Set(l.filter((s) => lundiDe(s.d) === w && s.sport !== "Repos").map((s) => s.d)).size)), duresBase = (l: Seance[]) => Math.max(0, ...[...new Set(l.map((s) => lundiDe(s.d)))].map((w) => l.filter((s) => lundiDe(s.d) === w && qualite(s)).length));
   let k: Cadre | null = attente.length && !(d.plan && d.semaines && !modifSansDuree(d)) ? lu.cadre ?? cadreDe(attente, lu) : base.length ? cadreDe(base, lu) : null;
   if (attente.length && attente.length < 3 && (d.plan || d.semaines)) k = null;
@@ -205,7 +221,7 @@ export function agir(L: Lecture, lu: Lu, auj: string, texte: string, habitudes: 
     const sports = d.sports.length ? d.sports : lu.pratiques.filter((s) => ["Vélo", "Course", "Natation", "Musculation"].includes(s));
     if (!sports.length && sport) sports.push(sport);
     if (!sports.length) return null;
-    k = { ...vide(), sports, semaines: d.semaines ?? (d.debut ? 1 : 2), parSemaine: habitudes.par, dures: habitudes.dures, exclure: habitudes.exclure, jours: habitudes.jours.length ? habitudes.jours : undefined };
+    k = { ...vide(), sports, semaines: d.semaines ?? (d.debut ? 1 : 2), parSemaine: habitudes.par, dures: habitudes.dures, exclure: habitudes.exclure, jours: habitudes.jours.length ? habitudes.jours : undefined, repos: habitudes.repos };
   }
   // « 3 séances par semaine », « 1 de fractionné et 2 d'endurance » : on retouche la proposition, sans toucher au reste.
   const nombres = d.par !== null || d.parPlus || d.dures !== null || d.duresPlus, rienDAutre = !(d.exclure.length || d.accents.length || d.jours.length || d.heures || d.sports.length || d.douce || d.plan || d.semaines || d.charge || d.longuePlus || d.longueMax || d.debut);
@@ -256,12 +272,11 @@ export function agir(L: Lecture, lu: Lu, auj: string, texte: string, habitudes: 
   if (seule) { l = [...attente.filter((s) => lundiDe(s.d) !== seule), ...l.filter((s) => lundiDe(s.d) === seule)].sort((x, y) => x.d < y.d ? -1 : 1); }
   // Refaire des jours déjà au plan : les jours qui ne servent plus se vident.
   if (c.remplacer) { const fin = plus(lundiDe(c.debut), 7 * c.semaines - 1); for (const s of plan) if (s.d >= c.debut && s.d <= fin && !l.some((x) => x.d === s.d)) l.push({ d: s.d, sport: "Repos", titre: "Repos", detail: "", blocs: null }); l.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0); }
-  const dit: string[] = [], vrai = l.filter((s) => s.sport !== "Repos"), semaines = [...new Set(vrai.map((s) => lundiDe(s.d)))].filter((w) => !seule || w === seule), par = parBase(vrai), dur = duresBase(vrai);
-  if (d.charge) { const a = poids(base), b = poids(vrai); dit.push(d.charge < 0 ? b < a - 4 ? "C'est allégé" : "C'est déjà le plus léger que je puisse faire avec ce nombre de séances" : b > a + 4 ? "C'est un cran plus dur" : "C'est déjà le maximum raisonnable pour son niveau avec ce nombre de séances"); }
+  const dit: string[] = [], vrai = l.filter((s) => s.sport !== "Repos"), semaines = [...new Set(vrai.map((s) => lundiDe(s.d)))].filter((w) => !seule || w === seule), garde = c.remplacer ? [] : lu.prevues.filter((s) => s.d > auj && s.sport !== "Repos" && !vrai.some((x) => x.d === s.d) && vrai.some((x) => lundiDe(x.d) === lundiDe(s.d))), par = parBase([...vrai, ...garde]), dur = duresBase([...vrai, ...garde]);
+  if (d.charge && base.length) { const a = poids(base), b = poids(vrai); dit.push(d.charge < 0 ? b < a - 4 ? "C'est allégé" : "C'est déjà le plus léger que je puisse faire avec ce nombre de séances" : b > a + 4 ? "C'est un cran plus dur" : "C'est déjà le maximum raisonnable pour son niveau avec ce nombre de séances"); }
   if (d.par !== null || d.parPlus || d.dures !== null || d.duresPlus) dit.push(`${par} séance${par > 1 ? "s" : ""} par semaine, dont ${dur ? `${dur} dure${dur > 1 ? "s" : ""}` : "aucune dure"}`);
   if (d.exclure.length) dit.push(`C'est noté, pas de ${listeFr(d.exclure.map((x) => NOMS[x] ?? x))}`);
   if (d.longueMax || d.longuePlus) { const g = vrai.filter((s) => famille(s) === "longue" || total(s.blocs) === Math.max(...vrai.filter((x) => lundiDe(x.d) === lundiDe(s.d)).map((x) => total(x.blocs)))); if (g.length) dit.push(`La longue fait ${heures(Math.max(...g.map((s) => total(s.blocs))))} au plus`); }
-  void semaines;
   if (coach && d.exclure.length && !attente.length) faits.push(`À éviter : ${listeFr(d.exclure.map((x) => NOMS[x] ?? x))}`);
   const corps = seule ? `Seule la semaine du ${Number(seule.slice(8))} change.` : attente.length && modifSansDuree(d) ? p.bref : p.texte + (coach && lu.bilan ? `\n- **Ces 14 derniers jours** : ${lu.bilan.texte}.${lu.bilan.prevues > 2 && lu.bilan.faites < lu.bilan.prevues * 0.6 ? " Je repars donc d'une dose douce." : ""}` : "");
   return { proposition: l, cadre: c, faits, texte: (dit.length ? dit.map((x) => x + ".").join(" ") + "\n\n" : "") + corps };
@@ -276,7 +291,7 @@ function tropLong(l: Seance[], lu: Lu): string[] {
 }
 const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
 // « Prépare ses 2 prochaines semaines », redit tel quel : on repart de zéro. Avec une précision, on corrige la proposition affichée.
-const autreChose = (d: Demande) => !!(d.parPlus || d.duresPlus || d.exclure.length || d.par !== null || d.dures !== null || d.accents.length || d.jours.length || d.heures || d.sports.length || d.douce || d.semaines || d.plan);
+const autreChose = (d: Demande) => !!(d.parPlus || d.duresPlus || d.exclure.length || d.par !== null || d.dures !== null || d.accents.length || d.jours.length || d.heures || d.sports.length || d.douce && !d.charge || d.semaines || d.plan);
 const modifSansDuree = (d: Demande) => !!(d.charge || d.parPlus || d.duresPlus || d.longuePlus || d.longueMax || d.exclure.length || d.par !== null || d.dures !== null || d.accents.length || d.jours.length || d.heures || d.sports.length || d.douce);
 
 // Ce que la lecture a compris, en clair, pour aider l'IA quand le message dit autre chose en plus.
@@ -291,17 +306,21 @@ export function enMots(L: Lecture): string {
   if (d.accents.length) l.push(`à travailler, dans cet ordre : ${d.accents.join(", ")}`);
   if (d.exclure.length) l.push(`à éviter : ${d.exclure.join(", ")}`);
   if (d.charge) l.push(d.charge < 0 ? "plus facile" : "plus dur");
+  if (L.indispo.length) l.push(`pas disponible : ${L.indispo.map((x) => x.chaque ? `tous les ${jourLong(x.d)}s` : x.d).join(", ")}`);
+  if (d.douce) l.push("semaine tranquille");
   if (d.longueMax) l.push(`longue de ${d.longueMax} min au plus`);
   if (d.semaines) l.push(`${d.semaines} semaine${d.semaines > 1 ? "s" : ""}`);
   return l.join(" ; ");
 }
 
 export function habitudesDe(memoire: string[], methode: Demande | null): Habitudes {
-  const h: Habitudes = { par: null, dures: null, exclure: [], jours: [] }, N: Record<string, number> = { une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6 }, J = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+  const h: Habitudes = { par: null, dures: null, exclure: [], jours: [], repos: [] }, N: Record<string, number> = { une: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, six: 6 }, J = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   if (methode) { h.par = methode.par; h.dures = methode.dures; h.exclure = methode.exclure; }
   for (const m of memoire) {
     const a = /^Séances par semaine : (\d+)(?:, dont (\d+) dure)?/.exec(m) ?? /\b(\d{1,2}|une|deux|trois|quatre|cinq|six) (?:séances?|entra[iî]nements?|sorties?) (?:par|\/) ?semaine(?:.{0,12}?\b(\d) dure)?/i.exec(m);
     if (a) { h.par = N[a[1].toLowerCase()] ?? Number(a[1]); h.dures = a[2] ? Number(a[2]) : null; }
+    const p = /^Pas disponible : (.+)/.exec(m);
+    if (p) h.repos.push(...J.flatMap((j, i) => p[1].includes(j) ? [i] : []));
     const b = /^Jours d'entraînement : (.+)/.exec(m);
     if (b) h.jours = J.flatMap((j, i) => b[1].includes(j) ? [i] : []);
     const e = /^À éviter : (.+)/.exec(m);
