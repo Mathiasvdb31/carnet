@@ -5,7 +5,7 @@
 <link rel="icon" type="image/png" href="icon-192.png"><link rel="stylesheet" href="style.css">
 </head><body><main><div class="card"><h2 id="t">Ma montre</h2><p id="x"></p><a class="noir" href="./" style="text-decoration:none">Retour à Carnet</a></div></main>
 <script>
-const h=location.hash.slice(1),T={refus:['Pas reliée','Tu as refusé l\'accès sur intervals.icu. Rien n\'a changé. Tu peux recommencer depuis Carnet.'],perime:['Lien périmé','Ce lien ne marche plus. Retourne dans Carnet, Réglages, Synchro des données, et touche à nouveau « Relier ma montre ».'],echec:['Ça n\'a pas marché','intervals.icu n\'a pas confirmé la liaison. Réessaie depuis Carnet dans une minute.']};
+const h=location.hash.slice(1),T={refus:['Pas reliée','Tu as refusé l\'accès sur intervals.icu. Rien n\'a changé. Tu peux recommencer depuis Carnet.'],perime:['Lien périmé','Ce lien ne marche plus. Retourne dans Carnet, Réglages, Montre et synchro, et touche à nouveau « Relier ma montre ».'],echec:['Ça n\'a pas marché','intervals.icu n\'a pas confirmé la liaison. Réessaie depuis Carnet dans une minute.']};
 let r=T[h];if(h.startsWith('ok=')){let p='';try{p=decodeURIComponent(h.slice(3)).slice(0,60)}catch{}r=['C\'est relié',(p?'Compte Carnet : '+p+'. ':'')+'Tes prochaines séances partent vers ta montre dans les 10 minutes, et tes sorties arrivent ensuite dans Carnet.']}
 r=r||T.perime;document.getElementById('t').textContent=r[0];document.getElementById('x').textContent=r[1];history.replaceState(null,'',location.pathname);
 </script></body></html>
