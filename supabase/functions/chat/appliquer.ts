@@ -188,7 +188,10 @@ export function agir(L: Lecture, lu: Lu, auj: string, texte: string, habitudes: 
     l.sort((x, y) => x.d < y.d ? -1 : x.d > y.d ? 1 : 0);
     const vrai = l.filter((s) => s.sport !== "Repos"), doutes = coach ? [...aRevoir(l, lu, true).map(propre), ...tropLong(vrai, lu)].slice(0, 3) : [];
     for (const w of new Set(L.ordres.map((o) => lundiDe(o.d)))) { const x = new Set(vrai.filter((s) => lundiDe(s.d) === w).map((s) => s.d)).size, n = lu.cadre?.parSemaine; if (n && x > n && !L.ordres.every((o) => attente.some((s) => s.d === o.d)) && new Set(L.ordres.filter((o) => lundiDe(o.d) === w).map((o) => o.d)).size < x) notes.push(`La semaine du ${Number(w.slice(8))} passe à ${x} séances : dis-moi si j'en enlève une`); }
-    const k = cadreDe(l, lu), tete = vrai.length === 1 && L.ordres.length ? `C'est prêt : ${vrai[0].titre}, ${enClair(vrai[0].d)}.` : L.ordres.length || !notes.length ? `C'est prêt : ${vrai.length} séance${vrai.length > 1 ? "s" : ""}${vrai.length > 1 ? `, du ${enClair(vrai[0].d)} au ${enClair(vrai.at(-1)!.d)}` : ""}.` : "C'est changé.";
+    // Un ou deux jours corrigés : dire ce qu'ils deviennent.
+    const peu = attente.length > 1 && L.ordres.length > 0 && L.ordres.length < 3;
+    if (peu) notes.unshift(...[...new Set(L.ordres.map((o) => o.d))].sort().map((q) => `${cap(date(q))} : ${vrai.filter((s) => s.d === q).map((s) => s.titre + (total(s.blocs) && !/\d (?:min|h)\b/.test(s.titre.replace(/× [\d,]+ min/, "")) ? ` (${heures(total(s.blocs))} en tout)` : "")).join(" et ") || "repos"}`));
+    const k = cadreDe(l, lu), tete = peu ? "C'est changé, le reste ne bouge pas." : vrai.length === 1 && L.ordres.length ? `C'est prêt : ${vrai[0].titre}, ${enClair(vrai[0].d)}.` : L.ordres.length || !notes.length ? `C'est prêt : ${vrai.length} séance${vrai.length > 1 ? "s" : ""}${vrai.length > 1 ? `, du ${enClair(vrai[0].d)} au ${enClair(vrai.at(-1)!.d)}` : ""}.` : "C'est changé.";
     return { proposition: l, cadre: k && lu.cadre ? { ...k, exclure: lu.cadre.exclure, longueMax: lu.cadre.longueMax } : k, faits, texte: [tete, ...(notes.length ? ["", ...notes.map((x) => `- ${x}.`)] : []), ...(doutes.length ? ["", "**À vérifier :**", ...doutes.map((x) => `- ${x}.`)] : [])].join("\n") };
   }
 
