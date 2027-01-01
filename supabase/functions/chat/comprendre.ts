@@ -37,7 +37,7 @@ const SPORTS: [string, string][] = [["ht", "home ?-?trainer|ht"], ["Vélo", "vel
 
 // Les formes reconnues, de la plus précise à la plus générale.
 const FORMES: [string, string][] = [
-  ["allure", "seuils? (?:est |etait |course )?(?:en |a |de |= ?)?([3-8]) ?[:,.'] ?([0-5]\\d)(?: ?(?:min)?(?: ?(?:/|au|par|du) ?km)?)?"],
+  ["allure", "seuils?,? (?:course )?(?:c'est |est |etait |: ?)?(?:en |a |de |= ?)?([3-8]) ?[:,.'] ?([0-5]\\d)(?: ?(?:min)?(?: ?(?:/|au|par|du) ?km)?)?"],
   ["longueur", "(?:(?:sortie |la )?longue (?:est |soit )?(plus courte|moins longue|trop longue|plus longue|trop courte)|(raccourcis|rallonge|allonge)(?:r)? (?:un peu )?la (?:sortie )?longue|(?:sortie )?longue de (\\d{1,2}) ?h ?(\\d\\d)?[^.,;]{0,18}trop (?:long|longue|dur)|longue (?:de )?(?:max(?:imum)?|pas plus de|jusqu'a) (?=\\d))"],
   ["dose", "(?:un peu )?(?:plus (longue?|courte?)(s?)|(\\d{1,3}) ?(?:min(?:utes?)?|mn) (?:de |en )?(moins|plus))"],
   ["moins", `(?:${NOMBRE} )?${SEANCES}(?: (dures?|de fractionne|fractionnee?s?|intenses?))? (?:de |en |d')?(moins|plus|supplementaires?)(?: dures?)?(?! (?:facile|dur|tranquille|leger|cool|intense|longue|courte))`],
@@ -119,7 +119,7 @@ export function lire(texte: string, auj: string, base: { d: string; sport: strin
       const proche = plus(auj, ((cible - numJour(auj) + 7) % 7) || 7);
       sem = base.some((x) => x.d === proche && x.d > auj) ? lundiDe(proche) : debutBase || vide0 ? semaine1 : lundiDe(proche);
       if (plus(sem, rang) <= auj) sem = plus(sem, 7);
-    } else if (dernier && (!semDite || duree)) {
+    } else if (dernier && (!semDite || duree || pris.size > 1 && !/\b(?:plutot|finalement|en fait|corrige)\b/.test(simple(texte)))) {
       const d = plus(sem, rang), suite = plus(sem, 7);
       // Un jour déjà cité cette semaine-là : on passe à la semaine suivante, sauf si le plan s'arrête avant (c'est alors une correction).
       if (pris.has(d) && d <= dernier && (!duree || suite < plus(semaine1, 7 * duree))) sem = suite;

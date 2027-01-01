@@ -160,7 +160,8 @@ const minutes=m=>{const s=Math.round(m*60);return s<60?s+' s':s%60?Math.floor(s/
 // Répétitions regroupées ; la dernière n'a souvent pas de récupération, elle compte quand même.
 function lignesDeroule(b){const l=[];for(const x of versLignes(b)){const d=l[l.length-1];if(d&&d.n>1&&x.n===1&&!x.rec&&x.min===d.min&&x.z===d.z&&x.p===d.p)d.n++;else l.push(x)}return l}
 function chiffres(l){const c=el('div','chiffres');l.forEach(([n,v])=>{if(v==null||v===''||v===false)return;const d=el('div','',n);d.append(el('b','',v));c.append(d)});return c}
-function confirmer(b,sur,f){let arme=false;b.onclick=()=>{if(!arme){arme=true;b.textContent=sur;return}f(b)}}
+// Deux touchers voulus : un double toucher rapide ne confirme pas.
+function confirmer(b,sur,f){let arme=0;b.onclick=()=>{if(!arme){arme=Date.now();b.textContent=sur;return}if(Date.now()-arme<900)return;f(b)}}
 function ouvrirPrevue(p){const z=$('det'),s=prevSec(p);z.replaceChildren(...entete(ICONES[p.sport]||'autre',p.titre,p.sport+' · séance prévue'+(vu?{coach:' par toi',chat:' avec le chat',moi:' par l\'athlète',nolio:' dans son calendrier relié'}[p.origine]||'':{coach:' par ton coach',nolio:' par ton coach'}[p.origine]||''),longue(p.d)));if(p.masquee)z.append(el('p','mut','Cette séance a été retirée du plan ou remplacée. En l\'enregistrant à nouveau, tu la remets.'));
  if(aNoter(p)&&!estTest(p))z.append(carteAvis(p));if(s){const c=el('div','card grosbarres');c.append(barres(blocsPrevus(p.blocs),340,150,'Déroulé prévu'),chiffres([['Durée',dur(s)],['Charge estimée',p.sport==='Vélo'&&prevCharge(p)]]));z.append(c)}
  const ht=estHT(p)||estTest(p),exos=p.detail&&carteExos(p);if(exos)z.append(...exos);else if(p.detail){const c=el('div','card');if(ht)c.append(el('h2','','Explication'));c.append(el('div','texte',p.detail));z.append(c)}
@@ -176,7 +177,7 @@ function ouvrirPrevue(p){const z=$('det'),s=prevSec(p);z.replaceChildren(...ente
 addEventListener('online',refresh);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 // Un iPhone garde l'appli ouverte en arrière-plan : au retour, chercher la nouvelle version et la charger,
 // sauf pendant une saisie ou une réponse du chat. VERSION doit être la même que dans sw.js.
-const VERSION='carnet-v29';let saisie=0,neuve=false;
+const VERSION='carnet-v30';let saisie=0,neuve=false;
 addEventListener('input',()=>{saisie=Date.now()},true);addEventListener('submit',()=>{saisie=0},true);
 function majAppli(){if(neuve&&!occupe&&!dictee&&Date.now()-saisie>6e5)location.reload()}
 if('serviceWorker'in navigator){const sw=navigator.serviceWorker,avait=!!sw.controller;

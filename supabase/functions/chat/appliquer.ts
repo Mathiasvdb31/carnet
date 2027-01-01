@@ -263,7 +263,7 @@ export function agir(L: Lecture, lu: Lu, auj: string, texte: string, habitudes: 
   if (d.longueMax || d.longuePlus) { const g = vrai.filter((s) => famille(s) === "longue" || total(s.blocs) === Math.max(...vrai.filter((x) => lundiDe(x.d) === lundiDe(s.d)).map((x) => total(x.blocs)))); if (g.length) dit.push(`La longue fait ${heures(Math.max(...g.map((s) => total(s.blocs))))} au plus`); }
   void semaines;
   if (coach && d.exclure.length && !attente.length) faits.push(`À éviter : ${listeFr(d.exclure.map((x) => NOMS[x] ?? x))}`);
-  const corps = seule ? `Seule la semaine du ${Number(seule.slice(8))} change.` : attente.length ? p.bref : p.texte + (coach && lu.bilan ? `\n- **Ces 14 derniers jours** : ${lu.bilan.texte}.${lu.bilan.prevues > 2 && lu.bilan.faites < lu.bilan.prevues * 0.6 ? " Je repars donc d'une dose douce." : ""}` : "");
+  const corps = seule ? `Seule la semaine du ${Number(seule.slice(8))} change.` : attente.length && modifSansDuree(d) ? p.bref : p.texte + (coach && lu.bilan ? `\n- **Ces 14 derniers jours** : ${lu.bilan.texte}.${lu.bilan.prevues > 2 && lu.bilan.faites < lu.bilan.prevues * 0.6 ? " Je repars donc d'une dose douce." : ""}` : "");
   return { proposition: l, cadre: c, faits, texte: (dit.length ? dit.map((x) => x + ".").join(" ") + "\n\n" : "") + corps };
 
   function rien(t: string): Fait { return { proposition: null, texte: t, cadre: null, faits }; }
