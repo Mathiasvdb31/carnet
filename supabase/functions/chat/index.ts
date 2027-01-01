@@ -371,7 +371,7 @@ Deno.serve(async (req) => {
             let k: Cadre = { ...k0, parSemaine: k0.parSemaine ?? (avant ? avant.parSemaine : h.par), dures: k0.dures ?? (k0.parSemaine ? null : avant ? avant.dures ?? null : h.dures), exclure: [...new Set([...k0.exclure, ...(avant?.exclure ?? h.exclure)])].filter((a) => !k0.accents.includes(a)), longueMax: k0.longueMax ?? avant?.longueMax ?? null, longuePlus: avant?.longuePlus ?? 0, charge: (avant?.charge ?? 0) + (k0.charge ?? 0), douce: avant?.douce, repos: [...new Set([...k0.repos, ...(avant?.repos ?? []), ...h.repos])], jours: avant?.jours ?? (h.jours.length ? h.jours : undefined) };
             if (lecture && !lecture.rien) { const d = lecture.demande; let sports = k.sports;
               // Le sport dit dans le message (« il court ») ou connu de la fiche passe avant celui que l'IA suppose.
-              if (d.sports.length) { if (!sports.some((s) => d.sports.includes(s))) sports = [...new Set(d.sports)]; } else if (!lu!.pratiques.length) { const s = sportDe(lu!, lu!.prevues); if (s && !sports.includes(s) && !/v[ée]lo|nat|nag|home/i.test(dites)) sports = [s]; }
+              if (d.sports.length) { if (!lu!.pratiques.length || !sports.some((s) => d.sports.includes(s))) sports = [...new Set(d.sports)]; } else if (!lu!.pratiques.length) { const s = sportDe(lu!, lu!.prevues); if (s && !sports.includes(s) && !/v[ée]lo|nat|nag|home/i.test(dites)) sports = [s]; }
                k = { ...corriger(k, { ...d, charge: k0.charge ? 0 : d.charge }, null, null, texte), sports, debut: k.debut, semaines: k.semaines }; }
             k.sansFractionne = [...new Set([...k.sansFractionne, ...sansFractionne(dites)])];
             const dit = await noter(x);
