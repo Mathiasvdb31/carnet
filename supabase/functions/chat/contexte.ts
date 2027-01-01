@@ -4,7 +4,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 import { aujourdhui, dateDans, enClair, JOURS, jourLong, lundiDe, plus } from "./dates.ts";
 import { allure, type Bloc, construire, effort, estDure, etapeMarche, MODELES, NIVEAUX, type Niveau, reperesCourse, total, zoneVelo } from "./seances.ts";
-import { type Athlete, cibleDe, type Epreuve, type Passe, type Seance } from "./semaines.ts";
+import { type Athlete, type Cadre, cibleDe, type Epreuve, type Passe, type Seance } from "./semaines.ts";
 export type { Bloc, Seance };
 export const SPORTS = ["Vélo", "Course", "Natation", "Marche", "Musculation", "Repos", "Autre"];
 
@@ -197,7 +197,25 @@ export async function sortieDetail(sb: SupabaseClient, id: string, athlete: stri
 export const LONGUE = 5;
 // moyenne : secondes par semaine sur 4 semaines ; longues : plus longue sortie récente par sport.
 // proposition : celle qui attend encore une réponse ; aNoter : seuils dits au chat mais pas encore dans la fiche.
-export type Lu = Athlete & { pratiques: string[]; texte: string; suivi: boolean; prenom: string | null; seuil: number | null; proposition: Seance[] | null; aNoter: { ftp: number | null; seuil: number | null } };
+export type Lu = Athlete & { pratiques: string[]; texte: string; suivi: boolean; prenom: string | null; seuil: number | null; proposition: Seance[] | null; cadre: Cadre | null; memoire: string[]; methode: string; bilan: Bilan | null; aNoter: { ftp: number | null; seuil: number | null } };
+
+// Prévu et fait, sur les 14 derniers jours.
+export type Bilan = { prevues: number; faites: number; manquees: string[]; texte: string };
+// deno-lint-ignore no-explicit-any
+export function bilanDe(prevues: Seance[], sorties: any[], auj: string): Bilan | null {
+  const l = prevues.filter((s) => s.d < auj && s.d >= plus(auj, -14) && s.sport !== "Repos" && s.sport !== "Musculation"), prises = new Set<unknown>(), manquees: string[] = [], ecarts: string[] = [];
+  if (!l.length) return null;
+  for (const s of l) {
+    // Faite la veille ou le lendemain : elle compte.
+    const r = [0, 1, -1].map((n) => sorties.find((x) => x.d === plus(s.d, n) && x.sport === s.sport && !prises.has(x))).find(Boolean), t = total(s.blocs);
+    if (!r) { manquees.push(`${s.titre} (${jourLong(s.d)} ${Number(s.d.slice(8))})`); continue; }
+    prises.add(r);
+    const m = r.duree_s / 60;
+    if (t && (m > t * 1.3 + 5 || m < t * 0.7 - 5)) ecarts.push(`${s.titre} (${jourLong(s.d)}) : ${duree(r.duree_s)} au lieu de ${duree(t * 60)}`);
+  }
+  const faites = l.length - manquees.length;
+  return { prevues: l.length, faites, manquees, texte: `${faites} séance${faites > 1 ? "s" : ""} faite${faites > 1 ? "s" : ""} sur ${l.length} prévue${l.length > 1 ? "s" : ""}${manquees.length ? ` ; pas vue${manquees.length > 1 ? "s" : ""} : ${manquees.slice(0, 4).join(", ")}` : ""}${ecarts.length ? ` ; durée différente : ${ecarts.slice(0, 3).join(", ")}` : ""}` };
+}
 
 // Le niveau sert à doser les séances. Ce que dit le coach passe avant tout, puis l'indice le plus haut.
 export function niveauDe(x: { ftp: number | null; seuil: number | null; infos: Record<string, unknown>; memoire: string[]; moyenne: number }): { niveau: Niveau; pourquoi: string } {
@@ -229,7 +247,7 @@ export const heuresDe = (t: unknown): number | null => {
 };
 export const lireAllure = (t: unknown): number | null => { const m = /(\d)\s?[:'’′.,h]\s?(\d\d)/.exec(String(t ?? "")), s = m ? Number(m[1]) * 60 + Number(m[2]) : 0; return m && Number(m[2]) < 60 && s >= 150 && s <= 540 ? s : null; };
 
-export async function donnees(sb: SupabaseClient, conversation: string | null, athlete: string | null = null): Promise<Lu | null> {
+export async function donnees(sb: SupabaseClient, conversation: string | null, athlete: string | null = null, sans: number[] = []): Promise<Lu | null> {
   const auj = aujourdhui(), lire = (t: string, c: string) => athlete ? sb.rpc("athlete_" + t, { p: athlete }).select(c) : sb.from(t).select(c);
   const [fiche, sorties, prevues, props, suivi, dispos, retours, regl] = await Promise.all([
     athlete ? sb.rpc("athlete_fiche", { p: athlete }).maybeSingle() : sb.from("sportifs").select("prenom,ftp,ftp_le,contenu,infos,memoire,coach_id").maybeSingle(),
@@ -237,7 +255,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
       .gte("d", plus(auj, -56)).order("d", { ascending: false }).order("debut", { ascending: false }).limit(200),
     lire("prevues", "id,d,sport,titre,detail,blocs,origine").eq("masquee", false).gte("d", plus(auj, athlete ? -21 : -7)).lte("d", plus(auj, athlete ? 42 : 21)).order("d").order("id"),
     conversation
-      ? sb.from("messages").select("proposition,acceptee").eq("conversation_id", conversation).not("proposition", "is", null).order("id", { ascending: false }).limit(1)
+      ? sb.from("messages").select("proposition,acceptee,cadre").eq("conversation_id", conversation).not("proposition", "is", null).order("id", { ascending: false }).limit(1)
       : Promise.resolve({ data: [], error: null }),
     athlete ? sb.from("suivis").select("memoire").eq("athlete_id", athlete).maybeSingle() : Promise.resolve({ data: null, error: null }),
     lire("dispos", "d,minutes").gte("d", auj).lte("d", plus(auj, 42)),
@@ -310,12 +328,17 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   const recentes = liste.filter((r) => r.d >= plus(auj, -28)).slice(0, athlete ? 18 : 25);
   l.push("\nSorties des 4 dernières semaines :\n" + (recentes.map((r) => "- " + sortieLigne(r)).join("\n") || "Aucune sortie enregistrée."));
 
+  // Les séances déjà retirées à l'écran ne reviennent pas dans la suite.
+  const derniere = props.data?.[0];
+  if (derniere && !derniere.acceptee && sans.length) { const g = (derniere.proposition as Seance[]).filter((_, i) => !sans.includes(i)); if (g.length) derniere.proposition = g; }
   if (props.data?.length) l.push("\nDernière proposition affichée dans cette conversation :\n" + props.data.map((p) => p.acceptee ? "- acceptée : elle est dans le plan" : "- pas encore acceptée" + (!athlete ? "" : (p.proposition as Seance[]).length > LONGUE ? " (pour la changer, cite seulement les jours qui changent : les autres sont gardés ; « retirer » vide un jour)" : " (pour la changer, redonne toutes les séances voulues : ce que tu ne cites pas est abandonné, et le plan déjà prévu ces jours-là reste)") + " : " + ((p.proposition as Seance[]).length > 4 || athlete ? "\n" + (p.proposition as Seance[]).map((s) => "  - " + seanceCourte(s)).join("\n") : (p.proposition as Seance[]).map((s) => seanceTexte(s)).join(" | "))).join("\n"));
   const { niveau, pourquoi } = niveauDe({ ftp: f, seuil, infos, memoire, moyenne: quatre });
   if (!estSuivi) l.splice(1, 0, `Niveau pour doser les séances : ${niveau} sur 4, « ${NIVEAUX[niveau - 1]} »${pourquoi ? ` (${pourquoi})` : " (supposé, faute d'indices)"}`);
+  const bilan = athlete ? bilanDe(prevues.data as unknown as Seance[], liste, auj) : null;
+  if (bilan) l.push(`\nPrévu et fait, 14 derniers jours : ${bilan.texte}.`);
   // Progression : les semaines déjà faites avec une séance dure, corrigées par le dernier ressenti.
   const faites = new Set((prevues.data as Seance[]).filter((s) => s.d < lundi0 && estDure(s)).map((s) => lundiDe(s.d))).size, avis = (retours.data as { d: string; ressenti: string }[]).find((r) => r.d >= plus(auj, -12) && /facile|bien|dur|fatigue/.test(r.ressenti))?.ressenti;
-  const pas = avis === "trop facile" ? 2 : /trop dur|fatigue/.test(avis ?? "") ? 0 : Math.min(2, faites), aVenir = (prevues.data as Seance[]).filter((s) => s.d >= plus(auj, -2)), attend = props.data?.[0];
+  const pas = avis === "trop facile" ? 2 : /trop dur|fatigue/.test(avis ?? "") || bilan && bilan.prevues > 2 && bilan.faites < bilan.prevues * 0.6 ? 0 : Math.min(2, faites), aVenir = (prevues.data as Seance[]).filter((s) => s.d >= plus(auj, -2)), attend = props.data?.[0];
   const objectif = [infos.objectif, ...memoire.filter((x) => /objectif|vise|marathon|course|cyclo|triathlon/i.test(x)), ...(c.objectifs ? [JSON.stringify(c.objectifs).slice(0, 2000)] : [])].filter(Boolean).join(" ; ");
   const course = epreuveDe(infos, memoire, auj);
   if (course) { const s = Math.round((Date.parse(lundiDe(course.d)) - Date.parse(lundiDe(auj))) / 6048e5); l.splice(2, 0, `Course préparée : ${course.nom}, ${course.vague ? "vers le" : "le"} ${enClair(course.d)} ${course.d.slice(0, 4)}, dans ${s < 1 ? "moins d'une semaine" : s + " semaine" + (s > 1 ? "s" : "")}.`); }
@@ -332,7 +355,7 @@ export async function donnees(sb: SupabaseClient, conversation: string | null, a
   return {
     pratiques, passe: (infos.passe ?? null) as Passe | null, forme, course, marche,
     texte: l.join("\n"), suivi: estSuivi, prenom: fiche.data.prenom ?? null, dispos: libre, moyenne: quatre, longues, douleur, ftp: f ?? null, seuil, testPrevu: !!testPrevu, niveau, pourquoi, pas, objectif,
-    heuresDites: heuresDe(infos.heures), prevues: aVenir, proposition: attend && !attend.acceptee ? attend.proposition as Seance[] : null, aNoter: { ftp: ditFtp, seuil: ditSeuil },
+    heuresDites: heuresDe(infos.heures), prevues: aVenir, proposition: attend && !attend.acceptee ? attend.proposition as Seance[] : null, cadre: attend && !attend.acceptee ? (attend.cadre ?? null) as Cadre | null : null, memoire, methode: athlete && typeof reg.consignes === "string" ? reg.consignes : "", bilan, aNoter: { ftp: ditFtp, seuil: ditSeuil },
   };
 }
 
@@ -420,8 +443,8 @@ export function verifierSeances(x: unknown, corriger = false, lu: { niveau: Nive
       // Distance dictée (« un run de 8 km ») : elle reste dans le titre, la durée est estimée à l'allure facile du niveau.
       const k = MODELES[modele], km = Number(s.km) || Number(/(\d+(?:[.,]\d+)?)\s*km\b/i.exec(s.titre ?? "")?.[1].replace(",", ".")) || 0, parKm = k.sport === "Course" ? lu.seuil ? lu.seuil * 1.25 / 60 : [7.2, 6.2, 5.2, 4.5][lu.niveau - 1] : k.sport === "Vélo" ? 60 / [22, 26, 29, 32][lu.niveau - 1] : 0;
       const loin = km > 0 && km <= 300 && parKm > 0 && /_(endurance|recup|long|progressif)$/.test(modele), D = loin ? Math.max(15, Math.round(km * parKm / 5) * 5) : Number(s.duree_min) || 0, ht = MODELES[modele].sport === "Vélo" && (s.ht === true || /\bht\b|home.?trainer/i.test(`${s.titre ?? ""} ${s.detail ?? ""}`));
-      Object.assign(s, construire(modele, { n: lu.niveau, s: lu.pas, D: D >= 15 ? D : null, ht, fiche: [1, 2, 3].includes(Number(s.niveau_fiche)) ? Number(s.niveau_fiche) : undefined }), { sport: MODELES[modele].sport, deroule: "" });
-      if (loin) s.titre = s.titre.replace(/\d+ h( \d\d)?|\d+ min/, `${String(km).replace(".", ",")} km`);
+      Object.assign(s, construire(modele, { n: lu.niveau, s: lu.pas, D: D >= 15 ? D : null, ht, fiche: [1, 2, 3].includes(Number(s.niveau_fiche)) ? Number(s.niveau_fiche) : undefined, ...(Array.isArray(s.reps) ? { reps: s.reps } : {}) }), { sport: MODELES[modele].sport, deroule: "" });
+      if (loin) s.titre = (s.titre as string).replace(/\d+ h( \d\d)?|\d+ min/, `${String(km).replace(".", ",")} km`);
     }
     if (!SPORTS.includes(s.sport)) throw faux("sport inconnu");
     if (s.sport === "Repos" && !s.titre) s.titre = "Repos";

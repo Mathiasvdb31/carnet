@@ -43,7 +43,12 @@ function proposition(m,i){const P=m.proposition,fini=m.acceptee,meme=x=>x.propos
  b.onclick=async()=>{b.disabled=true;const{error}=await sb.rpc('appliquer_proposition',{p_message:m.id,p_sans:[...sans]});if(error){b.disabled=false;b.textContent='Échec, réessaie';return}m.acceptee=true;m.proposition=G;pousserMontre(pour?.id);G.forEach(s=>ouvertes.set(lundi(s.d),true));await refresh();afficherFil()};
  if(!pour&&!fini&&suivi()){c.append(el('p','mut','Ton plan est fait par ton coach.'));return c}
  if(deja.length)c.append(el('p','mut','Remplace : '+deja.slice(0,5).map(p=>midi(p.d).toLocaleDateString('fr-BE',{weekday:'short',day:'numeric'})+' · '+p.titre).join(', ')+(deja.length>5?` et ${deja.length-5} autre${deja.length>6?'s':''}`:'')+'.'+(!pour&&deja.some(p=>ETIQ[p.origine])?' Ton coach le verra.':'')));
- c.append(b);if(pour&&fini){const v=el('button','alt','Voir son calendrier');v.type='button';v.onclick=()=>show('sem');const HT=P.map(s=>estHT(s)&&D.prevues.find(p=>p.d===s.d&&p.titre===s.titre&&!p.masquee)).filter(Boolean);if(HT.length)c.append(boutonEnvoi(HT));c.append(v)}return c}
+ c.append(b);
+ // Corriger d'un geste : chaque bouton envoie la phrase, comme si elle était dictée.
+ if(!fini&&i===fil.length-1&&!occupe){const V=G.filter(s=>s.sport!=='Repos'&&s.d>=auj()),n=Math.max(0,...lundis.map(l=>new Set(V.filter(s=>lundi(s.d)===l).map(s=>s.d)).size)),z=el('div','ajuster');
+  ['Plus facile','Plus dur',...(V.length>2?[...(n>2?[`${n-1} séances par semaine`]:[]),...(n<6?[`${n+1} séances par semaine`]:[]),...(V.some(s=>/longue/i.test(s.titre))?['La sortie longue plus courte']:[])]:[])].forEach(t=>{const x=el('button','',t);x.type='button';x.onclick=()=>envoyer(t);z.append(x)});
+  if(V.length)c.append(z,el('p','mut','Ou dis-le avec tes mots : « mardi 50 min », « déplace vendredi à samedi », « pas de VO2 ».'))}
+ if(pour&&fini){const v=el('button','alt','Voir son calendrier');v.type='button';v.onclick=()=>show('sem');const HT=P.map(s=>estHT(s)&&D.prevues.find(p=>p.d===s.d&&p.titre===s.titre&&!p.masquee)).filter(Boolean);if(HT.length)c.append(boutonEnvoi(HT));c.append(v)}return c}
 // Le vrai total de la semaine si le coach accepte : déjà fait + déjà prévu les autres jours + proposition.
 function volume(l,G){const fin=plusJ(l,6),jours=new Set(G.map(s=>s.d)),fait=faites.filter(r=>r.d>=l&&r.d<=fin).reduce((a,r)=>a+r.duree_s,0),
  reste=D.prevues.filter(p=>p.d>=l&&p.d<=fin&&p.d>=auj()&&!p.masquee&&!realisee.has(p.id)&&!jours.has(p.d)).reduce((a,p)=>a+prevSec(p),0),tot=fait+reste+G.reduce((a,s)=>a+prevSec(s),0),
@@ -61,7 +66,7 @@ async function envoyer(texte){texte=texte.trim();if(!texte||occupe)return;annule
  fil.push({role:'user',texte,sortie_id:s?.id||null});afficherFil();const z=el('div'),att=el('p','att','Réflexion…');z.append(att);$('ch-fil').append(z);enBas();
  let recu='',fin=null,erreur=null;const ici=()=>j===jeton;
  try{const{data:{session}}=await sb.auth.getSession();
-  const r=await fetch(URL_BASE+'/functions/v1/chat',{method:'POST',headers:{Authorization:'Bearer '+(session?.access_token||''),apikey:CLE_PUBLIQUE,'Content-Type':'application/json'},body:JSON.stringify({texte,conversation:conv,sortie:s?.id||null,athlete:pour?.id||null})});
+  const r=await fetch(URL_BASE+'/functions/v1/chat',{method:'POST',headers:{Authorization:'Bearer '+(session?.access_token||''),apikey:CLE_PUBLIQUE,'Content-Type':'application/json'},body:JSON.stringify({texte,conversation:conv,sortie:s?.id||null,athlete:pour?.id||null,sans:[...([...avantMoi].reverse().find(m=>m.proposition)?.sans||[])]})});
   if(!r.ok)erreur=(await r.json().catch(()=>null))?.erreur||'Le chat ne répond pas pour le moment.';
   else{const l=r.body.getReader(),dc=new TextDecoder();let t='';for(;;){const{done,value}=await l.read();if(!ici())return;if(done)break;t+=dc.decode(value,{stream:true});const n=t.split('\n');t=n.pop();
    for(const x of n){if(!x)continue;const o=JSON.parse(x);if(o.c)conv=o.c;else if(o.t){const suit=innerHeight+scrollY>document.documentElement.scrollHeight-90;recu+=o.t;z.replaceChildren(texteRiche(recu));if(suit)enBas()}else if(o.e)erreur=o.e;else if(o.fin)fin=o}}

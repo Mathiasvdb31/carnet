@@ -5,7 +5,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { COACH, outils, PERSONNE, RESSENTIS, type Role, SUIVI } from "./consignes.ts";
 import { demander, IaErreur, type Message } from "./ia.ts";
 import { aRevoir, donnees, estTest, lireAllure, LONGUE, type Lu, niveauDe, sansFractionne, type Seance, sortieDetail, verifierSeances } from "./contexte.ts";
-import { ACCENTS, planifier } from "./semaines.ts";
+import { A_EVITER, ACCENTS, type Cadre, planifier } from "./semaines.ts";
+import { lire, type Lecture } from "./comprendre.ts";
+import { agir, corriger, enMots, type Fait, habitudesDe } from "./appliquer.ts";
 import { aujourdhui, JOURS, lundiDe, numJour, plus } from "./dates.ts";
 import { allure, catalogue, NIVEAUX, type Niveau, seuilDe, tempsDit, tempsRetenu } from "./seances.ts";
 
@@ -115,7 +117,9 @@ function cadre(x: Dit, dites: string, pratiques: string[] = []) {
   if (typeof x.debut !== "string" || !/^\d{4}-\d\d-\d\d$/.test(x.debut) || isNaN(Date.parse(x.debut)) || x.debut > plus(auj, 120)) throw new Error("« debut » invalide, attendu AAAA-MM-JJ dans les prochaines semaines");
   // « La semaine prochaine » commence lundi, même si l'IA part de demain. « Les 2 prochaines semaines » : elle choisit.
   const suivante = /(la|sa|ma|cette|une|pour) semaine (prochaine|qui vient|suivante)|(d[èe]s|[àa] partir d[eu]|le|pour) lundi( prochain)?/i.test(dites) && !/(reste|fin) de (la|cette) semaine|cette semaine et|demain/i.test(dites), une = suivante && /(la|sa|ma) semaine (prochaine|qui vient|suivante)/i.test(dites) && !/\b([2-4]|deux|trois|quatre|plusieurs) (prochaines )?semaines|semaines/i.test(dites);
-  const lundi = plus(lundiDe(auj), 7), debut = suivante && x.debut < lundi ? lundi : x.debut < tot ? tot : x.debut, n = une ? 1 : Math.round(nombre(x.semaines, 1, 4) ?? 2), sports = liste(x.sports).filter((s) => ["Vélo", "Course", "Natation", "Musculation"].includes(s));
+  // « Ses 2 prochaines semaines », dit à partir de mercredi : elles commencent lundi, sauf si le message parle des jours qui viennent.
+  const proches = /demain|ce week.?end|cette semaine|aujourd|ce (soir|midi|matin)|prochains jours|tout de suite|d[èe]s (?!lundi)/i.test(dites), entamee = numJour(auj) === 0 || numJour(auj) >= 3;
+  const lundi = plus(lundiDe(auj), 7), debut = (suivante || entamee && !proches && !/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/i.test(dites)) && x.debut < lundi ? lundi : x.debut < tot ? tot : x.debut, n = une ? 1 : Math.round(nombre(x.semaines, 1, 4) ?? 2), sports = liste(x.sports).filter((s) => ["Vélo", "Course", "Natation", "Musculation"].includes(s));
   const voulu = sportVoulu(dites);
   return {
     surtout: voulu.surtout,
@@ -123,6 +127,7 @@ function cadre(x: Dit, dites: string, pratiques: string[] = []) {
     heures: heuresDites(dites) ?? nombre(x.heures, 1, 30), parSemaine: seancesDites(dites) ?? nombre(x.seances_par_semaine, 1, 14), doublettes: x.doublettes === true, ht: x.ht === true, maxHt: nombre(x.max_ht_min, 20, 300),
     repos: liste(x.jours_repos).map(jour).filter((j) => j >= 0), longue: jour(x.jour_longue) >= 0 ? jour(x.jour_longue) : null, sansFractionne: liste(x.sans_fractionne),
     remplacer: x.remplacer === true, ignorerDispos: x.depasser_dispos === true, sansTest: x.sans_test === true,
+    dures: nombre(x.seances_dures, 0, 4), longueMax: nombre(x.longue_max_min, 20, 480), exclure: liste(x.eviter).filter((a) => A_EVITER.includes(a)), charge: nombre(x.charge, -2, 2) ?? 0,
   };
 }
 
@@ -143,6 +148,9 @@ export function semaineEntiere(x: Dit, dites: string, enAttente: boolean): Dit |
     travailler: mots.filter(([re]) => re.test(dites)).map(([, a]) => a), ht: velo.length > 0 && velo.every((s) => s.ht === true), doublettes: l.length > jours.length, remplacer: /\brefai[st]|recommence/i.test(dites),
   };
 }
+
+// Ce que le coach a dit une fois pour toutes : sa méthode (Réglages), puis ce qui est retenu sur l'athlète.
+const habitudes = (lu: Lu, auj: string) => habitudesDe(lu.memoire, lu.methode ? lire(lu.methode, auj).demande : null);
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -168,7 +176,7 @@ Deno.serve(async (req) => {
   const cle = cleGroq();
   if (!cle) return json({ erreur: "Le chat n'est pas encore activé : il manque la clé." }, 503);
 
-  let messages: Message[], role: Role, lu: Lu | null, dites = texte;
+  let messages: Message[], role: Role, lu: Lu | null, dites = texte, lecture: Lecture | null = null, direct: Fait | null = null, allureDite = "";
   const nouvelle = !conversation;
   try {
     if (conversation) {
@@ -177,11 +185,26 @@ Deno.serve(async (req) => {
       if (!data) return json({ erreur: "Conversation introuvable." }, 404);
       athlete = data.athlete_id;
     }
-    lu = await donnees(sb, conversation, athlete);
+    lu = await donnees(sb, conversation, athlete, Array.isArray(c.sans) ? c.sans.filter((x: unknown) => Number.isInteger(x)).slice(0, 80) : []);
     if (!lu) return json({ erreur: athlete ? "Cette personne ne partage pas son carnet avec toi." : "Ton compte n'est pas encore activé." }, 403);
 
     const systeme = lu.texte;
     role = athlete ? "coach" : lu.suivi ? "suivi" : "seul";
+
+    // Une consigne claire se fait tout de suite, sans l'IA : plus sûr, et sans attendre.
+    const auj = aujourdhui();
+    if (role !== "suivi" && !sortie) {
+      lecture = lire(texte, auj, lu.proposition ?? lu.prevues, lu.cadre?.semaines ?? null);
+      if (lecture.sur) {
+        if (lecture.allure && lecture.allure !== lu.seuil && lecture.allure >= 150 && lecture.allure <= 540) {
+          const { error } = await sb.rpc("noter_seuils", { p_user: athlete ?? user.id, p_ftp: null, p_seuil: lecture.allure });
+          if (error) console.error("seuils", error.message);
+          else { lu.seuil = lecture.allure; lu.aNoter.seuil = null; allureDite = `\n\nAllure au seuil notée : ${allure(lecture.allure)} par km.`; if (lu.pourquoi !== "dit par le coach") { const y = niveauDe({ ftp: lu.ftp, seuil: lu.seuil, infos: { objectif: lu.objectif, heures: lu.heuresDites }, memoire: lu.memoire, moyenne: lu.moyenne }); if (y.niveau > lu.niveau) Object.assign(lu, y); } }
+        }
+        try { direct = agir(lecture, lu, auj, texte, habitudes(lu, auj), !!athlete); } catch (e) { console.error("direct", (e as Error).message); }
+      }
+      console.log("lecture", lecture.rien ? "rien" : lecture.sur ? direct ? "directe" : "pas assez" : "partielle");
+    }
 
     let histoire: { role: "user" | "assistant"; texte: string; sortie_id: string | null }[] = [];
     if (conversation) {
@@ -207,10 +230,10 @@ Deno.serve(async (req) => {
     while (passe.length && passe[0].role !== "user") passe.shift();
     messages = [
       { role: "system", content: `${role === "coach" ? COACH : role === "suivi" ? SUIVI : PERSONNE}${modeles}\n\n<donnees>\n${systeme}\n</donnees>` }, ...passe,
-      { role: "user", content: detail ? `<sortie_jointe>\n${detail}\n</sortie_jointe>\n\n${texte}` : texte },
+      { role: "user", content: (detail ? `<sortie_jointe>\n${detail}\n</sortie_jointe>\n\n${texte}` : texte) + (lecture && !lecture.rien && enMots(lecture) ? `\n\n<lecture>${enMots(lecture)}</lecture>` : "") },
     ];
 
-    const { data: permis, error } = await sb.rpc("chat_compter");
+    const { data: permis, error } = direct ? { data: true, error: null } : await sb.rpc("chat_compter");
     if (error) throw error;
     if (!permis) return json({ erreur: "Limite de 40 messages atteinte pour aujourd'hui. Elle repart à zéro demain." }, 429);
     if (!conversation) {
@@ -231,7 +254,7 @@ Deno.serve(async (req) => {
   const travail = (async () => {
     dire({ c: conversation });
     try {
-      let reponse = "", proposition: Seance[] | null = null, retenu = false, revu = false;
+      let reponse = "", proposition: Seance[] | null = null, cadreGarde: Cadre | null = null, retenu = false, revu = false;
       const attendu = role === "seul" && veutUnPlan(texte), controle = !!athlete || attendu;
       let secours: { l: Seance[]; dit: string; doutes: string[] } | null = null;
       let retour: { id: number; d: string; ressenti: string; texte: string } | null = null;
@@ -271,7 +294,13 @@ Deno.serve(async (req) => {
         }
         return dit;
       };
-      for (let tour = 0; tour < 3 && !proposition; tour++) {
+      if (direct) {
+        if (athlete) await retenir(direct.faits);
+        if (allureDite) retenu = true;
+        proposition = direct.proposition; cadreGarde = direct.cadre;
+        ajouter(direct.texte + allureDite);
+      }
+      for (let tour = 0; tour < 3 && !proposition && !direct; tour++) {
         // Quand un plan est attendu, le texte n'est montré qu'une fois contrôlé.
         let m;
         try {
@@ -332,15 +361,19 @@ Deno.serve(async (req) => {
           }
           if (!["proposer_plan", "preparer_semaines"].includes(a.nom) || role === "suivi") throw new Error("outil inconnu");
           let x = JSON.parse(a.arguments), entiere = a.nom === "preparer_semaines";
-          if (!entiere) { const y = semaineEntiere(x, texte, !!lu!.proposition?.length); if (y) { x = y; entiere = true; } }
+          if (!entiere) { const d = lecture?.demande, y = semaineEntiere(x, texte, !!lu!.proposition?.length && !(d && (d.par !== null || d.dures !== null || d.charge || d.exclure.length))); if (y) { x = y; entiere = true; } }
           if (entiere) {
             // Des semaines complètes : tout est construit par le code, l'IA n'a donné que le cadre.
-            const k = cadre(x, texte, lu!.pratiques);
+            // Ce que l'IA a donné, puis ce qui avait déjà été corrigé ou retenu, puis ce que le message dit clairement.
+            const k0 = cadre(x, texte, lu!.pratiques), avant = lu!.proposition?.length ? lu!.cadre : null, h = habitudes(lu!, aujourdhui());
+            let k: Cadre = { ...k0, parSemaine: k0.parSemaine ?? (avant ? avant.parSemaine : h.par), dures: k0.dures ?? (k0.parSemaine ? null : avant ? avant.dures ?? null : h.dures), exclure: [...new Set([...k0.exclure, ...(avant?.exclure ?? h.exclure)])].filter((a) => !k0.accents.includes(a)), longueMax: k0.longueMax ?? avant?.longueMax ?? null, longuePlus: avant?.longuePlus ?? 0, charge: (avant?.charge ?? 0) + (k0.charge ?? 0), douce: avant?.douce, jours: avant?.jours ?? (h.jours.length ? h.jours : undefined) };
+            if (lecture && !lecture.rien) { const d = lecture.demande, sports = k.sports; k = { ...corriger(k, { ...d, charge: k0.charge ? 0 : d.charge }, null, null, texte), sports, debut: k.debut, semaines: k.semaines }; }
             k.sansFractionne = [...new Set([...k.sansFractionne, ...sansFractionne(dites)])];
             const dit = await noter(x);
             const plan = planifier(k, lu!);
             proposition = verifierSeances({ seances: plan.seances }, false, lu!);
             if (athlete) await retenir(x.faits);
+            cadreGarde = k;
             reponse = ""; ajouter(plan.texte + dit);
             break;
           }
@@ -351,7 +384,8 @@ Deno.serve(async (req) => {
           const neuves = Array.isArray(x.seances) && !x.seances.length && oter.length && attente.length ? [] : verifierSeances(x, tour === 2, lu!), cites = new Set(neuves.map((s) => s.d));
           // Proposition courte, ou refaite en grand : elle remplace l'ancienne, sauf si le coach en ajoute.
           if (((lu!.proposition?.length ?? 0) <= LONGUE || neuves.length >= attente.length) && !/\b(r?ajoute|en plus|aussi|garde)/i.test(texte)) attente.length = 0;
-          const l = [...attente.filter((s) => !cites.has(s.d)), ...neuves.filter((s) => s.sport !== "Repos" || !lu!.proposition || lu!.prevues.some((p) => p.d === s.d))].sort((p, q) => p.d < q.d ? -1 : p.d > q.d ? 1 : 0);
+          const libere = (d: string) => !!lecture?.vides.some(([a, b]) => d >= a && d <= b);
+          const l = [...attente.filter((s) => !cites.has(s.d) && !libere(s.d)), ...neuves.filter((s) => s.sport !== "Repos" || !lu!.proposition || lu!.prevues.some((p) => p.d === s.d))].sort((p, q) => p.d < q.d ? -1 : p.d > q.d ? 1 : 0);
           if (!l.length) throw new Error("il ne reste aucune séance");
           const sans = sansFractionne(dites), doutes = role === "coach" ? aRevoir(l, lu!, /aujourd|ce (soir|midi|matin)|tantôt|maintenant/i.test(texte), sans) : [];
           // Sans FTP, les zones ne veulent rien dire : le test passe d'abord, sauf si le coach n'en veut pas.
@@ -389,8 +423,8 @@ Deno.serve(async (req) => {
       reponse = reponse.replace(/\b(?:velo|course|nat)_([a-z0-9_]+)\b/g, (_, x) => x.replace("vo2", "VO2max").replace("recup", "récupération").replace("anaerobie", "anaérobie").replace("cotes", "côtes").replace(/_/g, " ")).trim() || (proposition ? "Voici ma proposition." : "");
       if (!reponse) throw new Error("réponse vide");
       const { data, error } = await sb.from("messages").insert([
-        { conversation_id: conversation, role: "user", texte, sortie_id: sortie, proposition: null },
-        { conversation_id: conversation, role: "assistant", texte: reponse.slice(0, 40000), sortie_id: null, proposition },
+        { conversation_id: conversation, role: "user", texte, sortie_id: sortie, proposition: null, cadre: null },
+        { conversation_id: conversation, role: "assistant", texte: reponse.slice(0, 40000), sortie_id: null, proposition, cadre: proposition ? cadreGarde : null },
       ]).select("id,role");
       if (error) throw new Error("enregistrement : " + error.message);
       await sb.from("conversations").update({ maj_le: new Date().toISOString() }).eq("id", conversation);

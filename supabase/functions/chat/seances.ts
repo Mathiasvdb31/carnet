@@ -6,7 +6,7 @@ export type Niveau = 1 | 2 | 3 | 4;
 export const NIVEAUX = ["débutant", "régulier", "entraîné", "haut niveau"];
 // n : niveau ; s : étape de progression (0 à 2) ; D : durée voulue ; facile : longue sans blocs soutenus ;
 // fin : longue avec du travail dans la dernière heure ; sem : semaine du programme marche et course ; cible : course préparée.
-export type Voulu = { n: Niveau; s: number; D: number | null; ht: boolean; facile?: boolean; fin?: boolean; sem?: number; cible?: string; fiche?: number };
+export type Voulu = { n: Niveau; s: number; D: number | null; ht: boolean; facile?: boolean; fin?: boolean; sem?: number; cible?: string; fiche?: number; reps?: [number, number] }; // reps : répétitions et minutes dictées
 type Faite = { titre: string; detail: string; blocs: Bloc[] | null };
 
 const b = (min: number, z: number, p?: number): Bloc => p ? { min, z, p } : { min, z };
@@ -84,11 +84,11 @@ function ajuster(v: Voulu, m: number, faire: (m: number) => { blocs: Bloc[]; rep
   return { ...x, m: q };
 }
 const velo = (code: string, nom: string, p: number, z: number, rec: (m: number) => number, detail: string) => (v: Voulu): Faite => {
-  const [r, m0, q] = dose(code, v), x = ajuster(v, m0, (m) => monter(v, r, (k) => repete(k, [b(m, z, q ?? p)], b(rec(m), 1, 0.5)), echVelo(v.n, z > 3), retourVelo(v.n), b(0, 2, pFacile(v.n))));
+  const [r, m0, q] = (v.reps ?? dose(code, v)) as Dose, x = ajuster(v, m0, (m) => monter(v, r, (k) => repete(k, [b(m, z, q ?? p)], b(rec(m), 1, 0.5)), echVelo(v.n, z > 3), retourVelo(v.n), b(0, 2, pFacile(v.n))));
   return { titre: `${nom} ${x.reps} × ${mn(x.m)}`, detail, blocs: x.blocs };
 };
 const pied = (code: string, nom: string, p: number, z: number, rec: (m: number) => number, detail: string) => (v: Voulu): Faite => {
-  const [r, m0] = dose(code, v), x = ajuster(v, m0, (m) => monter(v, r, (k) => repete(k, [b(m, z, p)], b(rec(m), 1, 0.68)), echPied(v.n), retourPied(v.n), b(0, 2, pPied(v.n))));
+  const [r, m0] = v.reps ?? dose(code, v), x = ajuster(v, m0, (m) => monter(v, r, (k) => repete(k, [b(m, z, p)], b(rec(m), 1, 0.68)), echPied(v.n), retourPied(v.n), b(0, 2, pPied(v.n))));
   return { titre: `${nom} ${x.reps} × ${mn(x.m)}`, detail, blocs: x.blocs };
 };
 // Séries d'efforts courts : [séries, répétitions].
@@ -226,6 +226,8 @@ export const estDure = (x: { sport: string; titre?: string; blocs: Bloc[] | null
   if (!x.blocs?.length) return INTENSE.test(x.titre ?? "");
   return x.blocs.reduce((a, y) => a + (y.z >= 6 ? 2 : y.z === 5 ? 1.8 : (y.p ?? (y.z === 4 ? 1 : 0)) >= 0.88 ? 1 : 0) * y.min, 0) >= 8;
 };
+// Séance « de qualité » pour un coach : les dures, et le tempo.
+export const qualite = (x: { sport: string; titre?: string; blocs: Bloc[] | null; modele?: string }) => estDure(x) || (x.sport === "Vélo" || x.sport === "Course") && (x.modele ? /_tempo$/.test(x.modele) : /\btempo\b/i.test(x.titre ?? "") && !/longue/i.test(x.titre ?? ""));
 export const CODES = Object.keys(MODELES);
 
 // Le catalogue donné à l'IA, limité aux sports utiles.
